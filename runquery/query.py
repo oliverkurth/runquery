@@ -340,8 +340,12 @@ def activity_dict(athlete, a):
         distance = "{0:.2f}".format(unithelper.miles(a.distance))
         gain = "{0:.0f}".format(unithelper.feet(a.total_elevation_gain))
         if a.type == 'Ride':
-            speed = "{0:.2f}".format(unithelper.mph(a.average_speed))
-            elapsed_speed = "{0:.2f}".format(unithelper.mph(a.distance/elapsed_time))
+            try:
+                speed = "{0:.2f}".format(unithelper.mph(a.average_speed))
+                elapsed_speed = "{0:.2f}".format(unithelper.mph(a.distance/elapsed_time))
+            except ZeroDivisionError:
+                speed = 'NaN'
+                elapsed_speed = 'NaN'
         else:
             try:
                 speed = "{0:.2f} /mi".format(60/(unit_mph(a.average_speed).num))
@@ -353,8 +357,12 @@ def activity_dict(athlete, a):
         distance = "{0:.2f}".format(unithelper.kilometers(a.distance))
         gain = "{0:.0f}".format(unithelper.meters(a.total_elevation_gain))
         if a.type == 'Ride':
-            speed = "{0:.2f}".format(unithelper.kph(a.average_speed))
-            elapsed_speed = "{0:.2f}".format(unithelper.kph(a.distance/elapsed_time))
+            try:
+                speed = "{0:.2f}".format(unithelper.kph(a.average_speed))
+                elapsed_speed = "{0:.2f}".format(unithelper.kph(a.distance/elapsed_time))
+            except ZeroDivisionError:
+                speed = 'NaN'
+                elapsed_speed = 'NaN'
         else:
             try:
                 speed = "{0:.2f} /km".format(60/(unithelper.kph(a.average_speed).num))
