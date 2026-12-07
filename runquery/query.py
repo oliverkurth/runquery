@@ -345,6 +345,14 @@ def load_streams(client, athlete, activity_id):
 
     return streams
 
+# activity types shown with speed instead of pace, and matched by the
+# "ride" search filter. MountainBikeRide, GravelRide etc. are only in
+# sport_type; their type is Ride.
+RIDE_TYPES = {'Ride', 'VirtualRide', 'EBikeRide', 'Handcycle', 'Velomobile'}
+
+def is_ride(a):
+    return str(a.type) in RIDE_TYPES
+
 def _pace_str(minutes, unit):
     """ format a pace given in decimal minutes per unit as m:ss, e.g. 5.5 -> '5:30 /km' """
     total = int(round(minutes * 60))
@@ -357,7 +365,7 @@ def activity_dict(athlete, a):
     if athlete.measurement_preference == 'feet':
         distance = "{0:.2f}".format(unithelper.miles(a.distance))
         gain = "{0:.0f}".format(unithelper.feet(a.total_elevation_gain))
-        if a.type == 'Ride':
+        if is_ride(a):
             try:
                 speed = "{0:.2f}".format(unithelper.mph(a.average_speed))
                 elapsed_speed = "{0:.2f}".format(unithelper.mph(a.distance/elapsed_time))
@@ -374,7 +382,7 @@ def activity_dict(athlete, a):
     else:
         distance = "{0:.2f}".format(unithelper.kilometers(a.distance))
         gain = "{0:.0f}".format(unithelper.meters(a.total_elevation_gain))
-        if a.type == 'Ride':
+        if is_ride(a):
             try:
                 speed = "{0:.2f}".format(unithelper.kph(a.average_speed))
                 elapsed_speed = "{0:.2f}".format(unithelper.kph(a.distance/elapsed_time))
@@ -678,7 +686,8 @@ def api_set_search():
             if have_type:
                 is_type = False
                 for t in ['run', 'ride', 'hike', 'walk']:
-                    if str(a.type).lower() == t and filter.get('type_' + t):
+                    a_type = 'ride' if is_ride(a) else str(a.type).lower()
+                    if a_type == t and filter.get('type_' + t):
                         is_type = True
                         break
                 if not is_type:
