@@ -473,9 +473,7 @@ def show_activity():
     try:
         client, athlete = create_context()
 
-        refresh_photos(client, athlete, id)
-        refresh_streams(client, athlete, id)
-
+        # photos and streams are fetched by /api/get_photos when the page loads them
         activity = load_detailed_activity(client, athlete, id)
 
         return render_template(
