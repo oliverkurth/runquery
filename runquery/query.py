@@ -74,6 +74,8 @@ def authorized():
         code=code
     )
     session['token_struct'] = token_struct
+    # this may be a different athlete than before
+    session.pop('athlete_id', None)
     return redirect(page, code=302)
 
 def strava_authorize_url(page=None):
@@ -118,20 +120,39 @@ def create_context():
         raise NoToken
 
     client = Client(access_token=access_token)
-    try:
-        refresh_token(client)
+    refresh_token(client)
+
+    athlete = load_cached_athlete(session.get('athlete_id'))
+    if athlete is None:
         athlete = client.get_athlete()
-    except AccessUnauthorized:
-        raise
 
-    athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
-    if not os.path.isdir(athlete_dir):
+        athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
         make_dirs(athlete_dir)
-
-    with open(os.path.join(athlete_dir, 'athlete.json'), 'w') as f:
-        f.write(athlete.json())
+        with open(os.path.join(athlete_dir, 'athlete.json'), 'w') as f:
+            f.write(athlete.json())
+        session['athlete_id'] = athlete.id
 
     return client, athlete
+
+# how long the cached athlete.json is used before fetching it again
+ATHLETE_MAX_AGE = 3600
+
+def load_cached_athlete(athlete_id):
+    """ return the athlete saved by create_context() for this session,
+        or None if there is none or it is too old """
+    if athlete_id is None:
+        return None
+    fname = os.path.join(current_app.instance_path, 'athletes', str(int(athlete_id)), 'athlete.json')
+    try:
+        if time.time() - os.path.getmtime(fname) > ATHLETE_MAX_AGE:
+            return None
+        with open(fname, 'r') as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    athlete = stravalib.model.Athlete()
+    athlete.from_dict(d)
+    return athlete
 
 def delete_athlete(athlete):
     athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
