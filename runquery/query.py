@@ -549,7 +549,7 @@ def _seconds_to_timestr(seconds):
     h = int(seconds / 3600)
     m = int(seconds / 60 % 60)
     s = int(seconds % 60)
-    return '{}:{}:{}'.format(h, m, s)
+    return '{}:{:02d}:{:02d}'.format(h, m, s)
 
 def stats_localize(athlete, stats):
 
