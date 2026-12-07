@@ -289,6 +289,7 @@ def load_photos(client, athlete, activity_id, size=None):
             except json.decoder.JSONDecodeError as e:
                 print(f"could not load json file {fname}")
                 print(e)
+                continue
 
         photo = stravalib.model.ActivityPhoto()
         photo.from_dict(d)
