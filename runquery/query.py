@@ -16,6 +16,7 @@ import shutil
 import calendar
 import math
 from bisect import bisect_left
+import re
 
 
 CLIENT_ID='3724'
@@ -39,6 +40,12 @@ def make_dirs(d):
 
 class NoToken(Exception):
     pass
+
+ACTIVITY_ID_RE = re.compile(r'[0-9]+')
+
+def is_activity_id(value):
+    """ activity ids end up in file paths, so allow only ASCII digits """
+    return value is not None and ACTIVITY_ID_RE.fullmatch(value) is not None
 
 @bp.route('/authorized')
 def authorized():
@@ -381,6 +388,9 @@ def load_detailed_activity(client, athlete, id):
 @bp.route('/activity')
 def show_activity():
     id = request.args.get('id')
+    if not is_activity_id(id):
+        return render_template('404.html', object="activity",
+                               menu=main_menu, active_name='search'), 404
     try:
         client, athlete = create_context()
 
@@ -693,7 +703,7 @@ def api_get_photos():
         all_ids = get_saved_activity_ids(athlete)
 
         for id in ids:
-            if not id.isnumeric():
+            if not is_activity_id(id):
                 continue
             if not int(id) in all_ids:
                 continue
