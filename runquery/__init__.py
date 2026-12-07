@@ -9,6 +9,10 @@ def create_app(test_config=None):
         SECRET_KEY=os.environ['FLASK_SECRET_KEY']
     )
 
+    # don't send the session cookie with cross-site POSTs or subrequests,
+    # so other sites can't trigger actions as the logged-in user (CSRF)
+    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+
     # the session cookie holds the strava tokens: when served over https,
     # set SESSION_COOKIE_SECURE=true so browsers never send it over plain http
     if os.environ.get('SESSION_COOKIE_SECURE', '').lower() in ('1', 'true', 'yes'):

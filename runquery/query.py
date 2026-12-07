@@ -531,9 +531,9 @@ def stats_localize(athlete, stats):
 
     return sdict
 
-@bp.route('/api/sync_activities')
+@bp.route('/api/sync_activities', methods=['POST'])
 def api_sync_activities():
-    sync_all = {'true' : True, 'false' : False}[request.args.get('all').lower()]
+    sync_all = (request.get_json(silent=True) or {}).get('all') is True
     try:
         client, athlete = create_context()
         refresh_activities(client, athlete, force=True, all=sync_all)
@@ -541,7 +541,7 @@ def api_sync_activities():
     except (NoToken, AccessUnauthorized):
         return json.dumps({'error' : 'unauthorized'}), 401
 
-@bp.route('/api/delete_athlete')
+@bp.route('/api/delete_athlete', methods=['POST'])
 def api_delete_athlete():
     try:
         client, athlete = create_context()

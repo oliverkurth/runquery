@@ -17,12 +17,12 @@ function sync_cb(status, result, data){
 }
 
 function sync_activities(sync_all){
-    async_request('/api/sync_activities?all=' + sync_all, sync_cb, sync_all ? 'sync_all_status' : 'sync_recent_status');
+    async_post_json('/api/sync_activities', {'all': sync_all}, sync_cb, sync_all ? 'sync_all_status' : 'sync_recent_status');
 }
 
 function delete_athlete(){
     if (confirm("Are you sure?")) {
-        async_request('/api/delete_athlete', sync_cb, 'delete_athlete_status');
+        async_post_json('/api/delete_athlete', {}, sync_cb, 'delete_athlete_status');
     }
 }
 </script>
