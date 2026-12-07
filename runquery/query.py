@@ -65,14 +65,22 @@ def authorized():
     if not expected_state or not hmac.compare_digest(state, expected_state):
         return 'Login failed: invalid or expired state. <a href="/">Try again</a>', 400
 
+    # strava sends error=access_denied when the user declines
     code = request.args.get('code')
+    if request.args.get('error') or not code:
+        return 'Login cancelled. <a href="/">Try again</a>', 400
+
     page = local_page(request.args.get('page'))
     client = Client()
-    token_struct = client.exchange_code_for_token(
-        client_id=CLIENT_ID,
-        client_secret=CLIENT_SECRET,
-        code=code
-    )
+    try:
+        token_struct = client.exchange_code_for_token(
+            client_id=CLIENT_ID,
+            client_secret=CLIENT_SECRET,
+            code=code
+        )
+    except stravalib.exc.Fault as e:
+        print("token exchange failed: {}".format(e))
+        return 'Login failed. <a href="/">Try again</a>', 400
     session['token_struct'] = token_struct
     # this may be a different athlete than before
     session.pop('athlete_id', None)
