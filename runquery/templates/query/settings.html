@@ -34,12 +34,13 @@ function delete_athlete(){
  You can force an update by pressing this button.</p>
 </td>
 <td><button type="button" onclick="sync_activities(false)">Refresh recent activities</button></td>
-<td = id='sync_recent_status'></td>
+<td id='sync_recent_status'></td>
 </tr>
 
 <tr>
 <td><p>This will force a refresh of all collected activities. This is only needed if changes have been made on strava.</p></td>
 <td><button type="button" onclick="sync_activities(true)">Refresh all activities</button></td>
+<td id='sync_all_status'></td>
 </tr>
 
 <tr>
