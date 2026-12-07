@@ -179,7 +179,11 @@ def refresh_activities(client, athlete, force=False, all=False):
         return
 
     last_start_time = None
-    if not all:
+    if all:
+        # a full refresh picks up changes made on strava, so drop the
+        # cached details too, they are fetched again when viewed
+        shutil.rmtree(os.path.join(activities_dir, 'detailed'), ignore_errors=True)
+    else:
         ids = get_saved_activity_ids(athlete)
         if len(ids) > 0:
             last_id = ids[-1]
@@ -399,7 +403,7 @@ def load_detailed_activity(client, athlete, id):
             activity.from_dict(json.load(f))
     else:
         activity = client.get_activity(id)
-        with open(os.path.join(activities_dir, "{activity.id}.json"), "w") as f:
+        with open(filename, "w") as f:
             f.write(activity.json())
     activity.id = id
 
