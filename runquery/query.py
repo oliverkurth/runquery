@@ -108,7 +108,8 @@ def refresh_token(client):
             client_secret=CLIENT_SECRET,
             refresh_token=refresh_token)
         session['token_struct'] = refresh_response
-        print("refreshed token = {}".format(refresh_response))
+        # never log the response itself, it contains the tokens
+        print("refreshed token, expires at {}".format(refresh_response.get('expires_at')))
 
 def create_context():
     token_struct = session.get('token_struct')

@@ -17,6 +17,11 @@ The `STRAVA_CLIENT_SECRET` is the secret key you get from strava when you regist
 
 `SERVERNAME` is the IP and port where you install your app.
 
+If the app is served over HTTPS, also set `SESSION_COOKIE_SECURE=true`.
+The session cookie holds your Strava tokens, and this keeps browsers from
+ever sending it over plain HTTP. Leave it unset for plain HTTP, or logins
+won't stick.
+
 ## For development
 
 `docker build -t runquery-flask -f Dockerfile.flask .`

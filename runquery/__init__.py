@@ -9,6 +9,11 @@ def create_app(test_config=None):
         SECRET_KEY=os.environ['FLASK_SECRET_KEY']
     )
 
+    # the session cookie holds the strava tokens: when served over https,
+    # set SESSION_COOKIE_SECURE=true so browsers never send it over plain http
+    if os.environ.get('SESSION_COOKIE_SECURE', '').lower() in ('1', 'true', 'yes'):
+        app.config['SESSION_COOKIE_SECURE'] = True
+
     if 'SERVER_NAME' in os.environ:
         app.config['SERVER_NAME'] = os.environ['SERVER_NAME']
 
