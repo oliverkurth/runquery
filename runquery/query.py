@@ -47,10 +47,21 @@ def is_activity_id(value):
     """ activity ids end up in file paths, so allow only ASCII digits """
     return value is not None and ACTIVITY_ID_RE.fullmatch(value) is not None
 
+def local_page(page, default='/search'):
+    """ return page if it is a path on this site, else default.
+        Guards the post-login redirect against sending users to other sites. """
+    if not page or not page.startswith('/') or page.startswith('//'):
+        return default
+    # browsers treat '\\' like '/' and drop tabs and newlines, so these
+    # could turn the path into '//other.site'
+    if '\\' in page or any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in page):
+        return default
+    return page
+
 @bp.route('/authorized')
 def authorized():
     code = request.args.get('code')
-    page = request.args.get('page')
+    page = local_page(request.args.get('page'))
     client = Client()
     token_struct = client.exchange_code_for_token(
         client_id=CLIENT_ID,
@@ -353,7 +364,7 @@ def activity_dict(athlete, a):
 
 @bp.route('/login')
 def show_login():
-    page = request.args.get('page') or '/search'
+    page = local_page(request.args.get('page'))
     return strava_login(page=page)
 
 @bp.route('/settings')
