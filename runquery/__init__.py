@@ -1,5 +1,7 @@
 import os
 from flask import Flask
+from flask_session import Session
+from cachelib.file import FileSystemCache
 from . import query
 
 def create_app(test_config=None):
@@ -13,8 +15,9 @@ def create_app(test_config=None):
     # so other sites can't trigger actions as the logged-in user (CSRF)
     app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
-    # the session cookie holds the strava tokens: when served over https,
-    # set SESSION_COOKIE_SECURE=true so browsers never send it over plain http
+    # the session cookie holds the session id, which gives access to the
+    # strava tokens: when served over https, set SESSION_COOKIE_SECURE=true
+    # so browsers never send it over plain http
     if os.environ.get('SESSION_COOKIE_SECURE', '').lower() in ('1', 'true', 'yes'):
         app.config['SESSION_COOKIE_SECURE'] = True
 
@@ -44,6 +47,8 @@ def create_app(test_config=None):
 
     print("instance dir is {}".format(app.instance_path))
 
+    init_sessions(app)
+
     app.register_blueprint(query.bp)
 
     # a simple page that says hello
@@ -52,6 +57,24 @@ def create_app(test_config=None):
         return 'Hello, World!'
 
     return app
+
+def init_sessions(app):
+    """ keep session data (strava tokens, oauth state) in files on the
+        server; the cookie only carries a random session id """
+    session_dir = os.path.join(app.instance_path, 'sessions')
+    os.makedirs(session_dir, mode=0o700, exist_ok=True)
+    # the sessions hold strava tokens: keep the directory private
+    if os.stat(session_dir).st_uid == os.getuid():
+        os.chmod(session_dir, 0o700)
+    else:
+        print("warning: {} belongs to another user, sessions may fail".format(session_dir))
+
+    app.config['SESSION_TYPE'] = 'cachelib'
+    app.config['SESSION_CACHELIB'] = FileSystemCache(session_dir, mode=0o600)
+    # like flask's default cookie session: forget the session when the
+    # browser closes. Stored sessions expire after PERMANENT_SESSION_LIFETIME.
+    app.config['SESSION_PERMANENT'] = False
+    Session(app)
 
 app = create_app()
 

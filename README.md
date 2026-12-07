@@ -17,10 +17,13 @@ The `STRAVA_CLIENT_SECRET` is the secret key you get from strava when you regist
 
 `SERVERNAME` is the IP and port where you install your app.
 
+Sessions, including the Strava tokens, are stored on the server in
+`sessions/` inside the instance directory. The browser only gets a cookie
+with a random session id.
+
 If the app is served over HTTPS, also set `SESSION_COOKIE_SECURE=true`.
-The session cookie holds your Strava tokens, and this keeps browsers from
-ever sending it over plain HTTP. Leave it unset for plain HTTP, or logins
-won't stick.
+This keeps browsers from ever sending the session cookie over plain HTTP.
+Leave it unset for plain HTTP, or logins won't stick.
 
 ## For development
 

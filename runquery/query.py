@@ -81,9 +81,13 @@ def authorized():
     except stravalib.exc.Fault as e:
         print("token exchange failed: {}".format(e))
         return 'Login failed. <a href="/">Try again</a>', 400
+
     session['token_struct'] = token_struct
     # this may be a different athlete than before
     session.pop('athlete_id', None)
+    # new session id on login, so an id planted before login is useless.
+    # (regenerate() skips empty sessions, so do this after storing the token)
+    current_app.session_interface.regenerate(session)
     return redirect(page, code=302)
 
 def strava_authorize_url(page=None):
