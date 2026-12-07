@@ -1,2 +1,2 @@
 flask
-stravalib
+stravalib==1.7
