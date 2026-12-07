@@ -490,13 +490,21 @@ def calc_stats(athlete, activities):
     for m in metrics:
         stats_count[m] = stats_total[m] / count
 
-    stats_time = stats['per_time']
-    for m in metrics:
-        stats_time[m] = stats_total[m] / stats_total['time']
+    # speed and pace are undefined when the matched activities have no
+    # time or no distance at all, e.g. only strength workouts
+    if float(stats_total['time']) > 0:
+        stats_time = stats['per_time']
+        for m in metrics:
+            stats_time[m] = stats_total[m] / stats_total['time']
+    else:
+        stats['per_time'] = None
 
-    stats_dist = stats['per_dist']
-    for m in metrics:
-        stats_dist[m] = stats_total[m] / stats_total['dist']
+    if float(stats_total['dist']) > 0:
+        stats_dist = stats['per_dist']
+        for m in metrics:
+            stats_dist[m] = stats_total[m] / stats_total['dist']
+    else:
+        stats['per_dist'] = None
 
     stats['count'] = count
 
@@ -543,11 +551,17 @@ def stats_localize(athlete, stats):
     sdict['per_activity'] = sdict_per_activity
 
     sdict_per_time = {}
-    sdict_per_time['speed'] = "{0:.2f}".format(ath_units['speed'](stats['per_time']['dist']))
+    if stats['per_time'] is None:
+        sdict_per_time['speed'] = '-'
+    else:
+        sdict_per_time['speed'] = "{0:.2f}".format(ath_units['speed'](stats['per_time']['dist']))
     sdict['per_time'] = sdict_per_time
 
     sdict_per_dist = {}
-    sdict_per_dist['pace'] = "{0:.2f}".format(ath_units['pace'](stats['per_dist']['time']))
+    if stats['per_dist'] is None:
+        sdict_per_dist['pace'] = '-'
+    else:
+        sdict_per_dist['pace'] = "{0:.2f}".format(ath_units['pace'](stats['per_dist']['time']))
     sdict['per_dist'] = sdict_per_dist
 
     return sdict
