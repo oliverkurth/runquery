@@ -705,7 +705,8 @@ def get_photo_location(activity, streams, photo):
         return None
 
     # time offset:
-    seconds_photo = (photo.created_at - activity.start_date).seconds
+    # total_seconds(), not .seconds: that one ignores days and is never negative
+    seconds_photo = (photo.created_at - activity.start_date).total_seconds()
 
     # photo taken before
     if seconds_photo < 0:
