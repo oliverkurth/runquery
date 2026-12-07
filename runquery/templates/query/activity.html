@@ -114,12 +114,13 @@ function display_photos_grid_cb(status, photos, cbdata)
     grid.appendChild( fragment );
 
     msnry = new Masonry( grid, {
-        itemSelector: '.grid-item.grit-item2.grit-item3',
+        itemSelector: '.grid-item, .grid-item2, .grid-item3',
         columnWidth: '.grid-sizer',
         percentPosition: true
     });
 
-    imagesLoaded(grid, msnry.layout());
+    // lay out again once the images are loaded and their sizes known
+    imagesLoaded(grid, function() { msnry.layout(); });
 }
 
 function request_all() {
