@@ -24,6 +24,10 @@ won't stick.
 
 ## For development
 
+`Dockerfile.flask` sets `DEBUG_MODE=TRUE`, which limits syncing to the
+latest 200 activities. Leave `DEBUG_MODE` unset, or set it to `false`, to
+sync all of them.
+
 `docker build -t runquery-flask -f Dockerfile.flask .`
 
 Then test it with:
