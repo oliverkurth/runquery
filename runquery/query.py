@@ -34,11 +34,7 @@ main_menu = [
 
 # helper to create directory tree without complains when it exists:
 def make_dirs(d):
-    try:
-        os.makedirs(d)
-    except OSError as e:
-        if e.errno != os.errno.EEXIST:
-            raise
+    os.makedirs(d, exist_ok=True)
 
 class NoToken(Exception):
     pass
