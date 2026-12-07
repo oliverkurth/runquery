@@ -57,7 +57,7 @@ function display_photos_cb(status, photos, cbdata)
     for (let photo of photos) {
 	if (photo.latlng == null) continue;
 	console.log(photo);
-        var img = "<img src = '" + photo.urls['2048'] + "' />";
+        var img = "<img src = '" + escape_html(photo.urls['2048']) + "' />";
         icon = L.divIcon({
             html: img,
             className: 'photo-icon',
@@ -131,7 +131,7 @@ function request_all() {
 <body onload="request_all()">
 <table class="main">
 <tr>
-<td><b>{{a['name']|safe}}</b></td>
+<td><b>{{a['name']}}</b></td>
 <td><b>{{a['weekday']}}, {{a['date']}}</b></td>
 </tr><tr>
 <td>{{a['distance']}}</td>

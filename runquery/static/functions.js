@@ -1,3 +1,13 @@
+// escape text for use in HTML, inside elements or quoted attributes
+function escape_html(text) {
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function async_request(url, callback, cbdata) {
     var xmlhttp = new XMLHttpRequest();
 
