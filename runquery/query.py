@@ -698,6 +698,12 @@ def api_set_search():
         return json.dumps({'error' : 'unauthorized'}), 401
 
 def get_photo_location(activity, streams, photo):
+    # activities without GPS (e.g. indoor) have no latlng stream
+    if not streams or 'time' not in streams or 'latlng' not in streams:
+        return None
+    if not streams['time'].data or not streams['latlng'].data:
+        return None
+
     # time offset:
     seconds_photo = (photo.created_at - activity.start_date).seconds
 
@@ -740,7 +746,7 @@ def api_get_photos():
     size = request.args.get('size')
     if size != None:
         size = int(size)
-    get_latlng = request.args.get('get_latlng') or False
+    get_latlng = (request.args.get('get_latlng') or '').lower() in ('1', 'true', 'yes')
     try:
         photo_list = []
         client, athlete = create_context()
