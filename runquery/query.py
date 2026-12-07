@@ -345,6 +345,11 @@ def load_streams(client, athlete, activity_id):
 
     return streams
 
+def _pace_str(minutes, unit):
+    """ format a pace given in decimal minutes per unit as m:ss, e.g. 5.5 -> '5:30 /km' """
+    total = int(round(minutes * 60))
+    return '{}:{:02d} /{}'.format(total // 60, total % 60, unit)
+
 def activity_dict(athlete, a):
     unit_mph = unithelper.UnitConverter('mile/hour')
 
@@ -361,8 +366,8 @@ def activity_dict(athlete, a):
                 elapsed_speed = 'NaN'
         else:
             try:
-                speed = "{0:.2f} /mi".format(60/(unit_mph(a.average_speed).num))
-                elapsed_speed = "{0:.2f} /mi".format(60/unit_mph(a.distance/elapsed_time).num)
+                speed = _pace_str(60/unit_mph(a.average_speed).num, 'mi')
+                elapsed_speed = _pace_str(60/unit_mph(a.distance/elapsed_time).num, 'mi')
             except ZeroDivisionError:
                 speed = 'NaN'
                 elapsed_speed = 'NaN'
@@ -378,8 +383,8 @@ def activity_dict(athlete, a):
                 elapsed_speed = 'NaN'
         else:
             try:
-                speed = "{0:.2f} /km".format(60/(unithelper.kph(a.average_speed).num))
-                elapsed_speed = "{0:.2f} /km".format(60/unithelper.kph(a.distance/elapsed_time).num)
+                speed = _pace_str(60/unithelper.kph(a.average_speed).num, 'km')
+                elapsed_speed = _pace_str(60/unithelper.kph(a.distance/elapsed_time).num, 'km')
             except ZeroDivisionError:
                 speed = 'NaN'
                 elapsed_speed = 'NaN'
@@ -546,7 +551,8 @@ def stats_localize(athlete, stats):
             'time' : unithelper.seconds,
             'elevation': unithelper.meters,
             'speed': unithelper.kph,
-            'pace': unithelper.UnitConverter('min/km')
+            'pace': unithelper.UnitConverter('min/km'),
+            'pace_unit': 'km'
         }
     else:
         ath_units = {
@@ -554,7 +560,8 @@ def stats_localize(athlete, stats):
             'time' : unithelper.seconds,
             'elevation' : unithelper.feet,
             'speed': unithelper.UnitConverter('mile/hour'), # unithelper.mph,
-            'pace': unithelper.UnitConverter('min/mile')
+            'pace': unithelper.UnitConverter('min/mile'),
+            'pace_unit': 'mi'
         }
 
     sdict = {}
@@ -582,7 +589,7 @@ def stats_localize(athlete, stats):
     if stats['per_dist'] is None:
         sdict_per_dist['pace'] = '-'
     else:
-        sdict_per_dist['pace'] = "{0:.2f}".format(ath_units['pace'](stats['per_dist']['time']))
+        sdict_per_dist['pace'] = _pace_str(ath_units['pace'](stats['per_dist']['time']).num, ath_units['pace_unit'])
     sdict['per_dist'] = sdict_per_dist
 
     return sdict
