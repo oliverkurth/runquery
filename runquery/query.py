@@ -17,6 +17,8 @@ import calendar
 import math
 from bisect import bisect_left
 import re
+import secrets
+import hmac
 
 
 CLIENT_ID='3724'
@@ -60,6 +62,13 @@ def local_page(page, default='/search'):
 
 @bp.route('/authorized')
 def authorized():
+    # the state must match the one we put into the authorization url,
+    # otherwise this could be someone else's login (login CSRF)
+    expected_state = session.pop('oauth_state', None)
+    state = request.args.get('state') or ''
+    if not expected_state or not hmac.compare_digest(state, expected_state):
+        return 'Login failed: invalid or expired state. <a href="/">Try again</a>', 400
+
     code = request.args.get('code')
     page = local_page(request.args.get('page'))
     client = Client()
@@ -74,10 +83,13 @@ def authorized():
 def strava_authorize_url(page=None):
     client = Client()
     url = url_for('query.authorized', _external=True, page=page)
+    state = secrets.token_urlsafe(32)
+    session['oauth_state'] = state
     return client.authorization_url(
         scope=['profile:read_all','activity:read_all'],
         client_id=CLIENT_ID,
-        redirect_uri=url)
+        redirect_uri=url,
+        state=state)
 
 def strava_login(page=None):
     authorize_url = strava_authorize_url(page)
