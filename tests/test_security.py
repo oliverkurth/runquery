@@ -11,36 +11,36 @@ from runquery import query
 
 # --- activity ids end up in file paths -------------------------------------
 
-@pytest.mark.parametrize('bad_id', [
-    '../../../1/activities/2', '/absolute/dir', '12a', '', ' 12', '²', '１２', '12\n',
+@pytest.mark.parametrize("bad_id", [
+    "../../../1/activities/2", "/absolute/dir", "12a", "", " 12", "²", "１２", "12\n",
 ])
 def test_activity_page_rejects_non_numeric_ids(logged_in, strava, bad_id):
-    r = logged_in.get('/activity?id=' + urllib.parse.quote(bad_id))
+    r = logged_in.get("/activity?id=" + urllib.parse.quote(bad_id))
     assert r.status_code == 404
-    assert strava.calls_of('get_activity') == []
+    assert strava.calls_of("get_activity") == []
 
 
 def test_activity_page_rejects_missing_id(logged_in):
-    assert logged_in.get('/activity').status_code == 404
+    assert logged_in.get("/activity").status_code == 404
 
 
 def test_activity_page_path_id_creates_nothing(logged_in, tmp_path):
-    target = tmp_path / 'outside'
-    logged_in.get('/activity?id=' + urllib.parse.quote(str(target)))
+    target = tmp_path / "outside"
+    logged_in.get("/activity?id=" + urllib.parse.quote(str(target)))
     assert not target.exists()
 
 
 def test_get_photos_ignores_non_numeric_ids(logged_in, strava, athlete_dir):
     save_cached_activity(athlete_dir, make_activity(id=5))
-    r = logged_in.get('/api/get_photos?id=' + urllib.parse.quote('../5,１２,5x'))
+    r = logged_in.get("/api/get_photos?id=" + urllib.parse.quote("../5,１２,5x"))
     assert r.status_code == 200
     assert json.loads(r.data) == []
-    assert strava.calls_of('get_activity_photos') == []
+    assert strava.calls_of("get_activity_photos") == []
 
 
-@pytest.mark.parametrize('value, expected', [
-    ('123', True), ('0', True), (None, False), ('', False), ('-1', False),
-    ('1.5', False), ('²', False), ('１２', False), ('12\n', False),
+@pytest.mark.parametrize("value, expected", [
+    ("123", True), ("0", True), (None, False), ("", False), ("-1", False),
+    ("1.5", False), ("²", False), ("１２", False), ("12\n", False),
 ])
 def test_is_activity_id(value, expected):
     assert query.is_activity_id(value) is expected
@@ -48,27 +48,27 @@ def test_is_activity_id(value, expected):
 
 # --- post-login redirect stays on this site ---------------------------------
 
-@pytest.mark.parametrize('page, expected', [
-    ('https://evil.example', '/search'),
-    ('//evil.example', '/search'),
-    ('/\\evil.example', '/search'),
-    ('\\\\evil.example', '/search'),
-    ('/\t/evil.example', '/search'),
-    ('/\n/evil.example', '/search'),
-    ('javascript:alert(1)', '/search'),
-    ('', '/search'),
-    (None, '/search'),
-    ('/settings', '/settings'),
-    ('/activity?id=5', '/activity?id=5'),
+@pytest.mark.parametrize("page, expected", [
+    ("https://evil.example", "/search"),
+    ("//evil.example", "/search"),
+    ("/\\evil.example", "/search"),
+    ("\\\\evil.example", "/search"),
+    ("/\t/evil.example", "/search"),
+    ("/\n/evil.example", "/search"),
+    ("javascript:alert(1)", "/search"),
+    ("", "/search"),
+    (None, "/search"),
+    ("/settings", "/settings"),
+    ("/activity?id=5", "/activity?id=5"),
 ])
 def test_local_page(page, expected):
     assert query.local_page(page) == expected
 
 
-@pytest.mark.parametrize('page, expected', [
-    ('https://evil.example', '/search'),
-    ('//evil.example', '/search'),
-    ('/settings', '/settings'),
+@pytest.mark.parametrize("page, expected", [
+    ("https://evil.example", "/search"),
+    ("//evil.example", "/search"),
+    ("/settings", "/settings"),
 ])
 def test_login_redirects_only_to_local_pages(client, page, expected):
     r = log_in(client, page)
@@ -76,70 +76,70 @@ def test_login_redirects_only_to_local_pages(client, page, expected):
 
 
 def test_login_link_does_not_carry_external_page(client):
-    r = client.get('/login?page=' + urllib.parse.quote('https://evil.example', safe=''))
+    r = client.get("/login?page=" + urllib.parse.quote("https://evil.example", safe=""))
     redirect_uri = query_params(r.headers['Location'])['redirect_uri']
-    assert query_params(redirect_uri)['page'] == '/search'
+    assert query_params(redirect_uri)['page'] == "/search"
 
 
 # --- OAuth state (login CSRF) ------------------------------------------------
 
 def test_authorized_without_state_is_refused(client, strava):
-    assert client.get('/authorized?code=good-code').status_code == 400
-    assert strava.calls_of('exchange_code_for_token') == []
+    assert client.get("/authorized?code=good-code").status_code == 400
+    assert strava.calls_of("exchange_code_for_token") == []
 
 
 def test_authorized_with_wrong_state_is_refused(client, strava):
     login_state(client)
-    assert client.get('/authorized?code=good-code&state=wrong').status_code == 400
-    assert strava.calls_of('exchange_code_for_token') == []
+    assert client.get("/authorized?code=good-code&state=wrong").status_code == 400
+    assert strava.calls_of("exchange_code_for_token") == []
 
 
 def test_state_is_single_use(client):
     state = login_state(client)
-    assert client.get('/authorized?code=good-code&state=' + state).status_code == 302
-    assert client.get('/authorized?code=good-code&state=' + state).status_code == 400
+    assert client.get("/authorized?code=good-code&state=" + state).status_code == 302
+    assert client.get("/authorized?code=good-code&state=" + state).status_code == 400
 
 
 def test_state_from_another_browser_is_refused(app, client):
     state = login_state(client)
     other = app.test_client()
-    assert other.get('/authorized?code=good-code&state=' + state).status_code == 400
+    assert other.get("/authorized?code=good-code&state=" + state).status_code == 400
 
 
 def test_authorization_url_has_state(client):
-    r = client.get('/login')
+    r = client.get("/login")
     assert len(query_params(r.headers['Location'])['state']) >= 32
 
 
-@pytest.mark.parametrize('params', ['error=access_denied', '', 'code='])
+@pytest.mark.parametrize("params", ["error=access_denied", "", "code="])
 def test_declined_login_shows_message(client, strava, params):
     state = login_state(client)
-    r = client.get('/authorized?state=' + state + '&' + params)
+    r = client.get("/authorized?state=" + state + "&" + params)
     assert r.status_code == 400
-    assert b'Try again' in r.data
-    assert strava.calls_of('exchange_code_for_token') == []
+    assert b"Try again" in r.data
+    assert strava.calls_of("exchange_code_for_token") == []
 
 
 def test_failed_token_exchange_shows_message(client):
     state = login_state(client)
-    r = client.get('/authorized?code=bad-code&state=' + state)
+    r = client.get("/authorized?code=bad-code&state=" + state)
     assert r.status_code == 400
-    assert b'Try again' in r.data
+    assert b"Try again" in r.data
 
 
 # --- server-side sessions -----------------------------------------------------
 
 def test_session_cookie_has_no_tokens(client, instance_dir):
     log_in(client)
-    cookie = client.get_cookie('session').value
+    cookie = client.get_cookie("session").value
     assert ACCESS_TOKEN not in cookie and REFRESH_TOKEN not in cookie
-    stored = b''.join(p.read_bytes() for p in (instance_dir / 'sessions').iterdir())
+    stored = b"".join(p.read_bytes() for p in (instance_dir / "sessions").iterdir())
     assert ACCESS_TOKEN.encode() in stored
 
 
 def test_session_dir_is_private(client, instance_dir):
     log_in(client)
-    sessions = instance_dir / 'sessions'
+    sessions = instance_dir / "sessions"
     assert sessions.stat().st_mode & 0o777 == 0o700
     for f in sessions.iterdir():
         assert f.stat().st_mode & 0o777 == 0o600
@@ -147,42 +147,42 @@ def test_session_dir_is_private(client, instance_dir):
 
 def test_session_id_changes_on_login(app, client):
     login_state(client)
-    before = client.get_cookie('session').value
+    before = client.get_cookie("session").value
     log_in(client)
-    after = client.get_cookie('session').value
+    after = client.get_cookie("session").value
     assert before != after
 
     # the id from before login doesn't give access
     other = app.test_client()
-    other.set_cookie('session', before)
-    r = other.get('/settings')
+    other.set_cookie("session", before)
+    r = other.get("/settings")
     assert r.status_code == 302
-    assert r.headers['Location'].startswith('https://www.strava.com/oauth/authorize')
+    assert r.headers['Location'].startswith("https://www.strava.com/oauth/authorize")
 
 
 def test_logged_in_session_works(logged_in):
-    assert logged_in.get('/settings').status_code == 200
+    assert logged_in.get("/settings").status_code == 200
 
 
 def test_unknown_session_id_is_not_logged_in(client):
-    client.set_cookie('session', 'x' * 43)
-    assert client.get('/settings').status_code == 302
+    client.set_cookie("session", "x" * 43)
+    assert client.get("/settings").status_code == 302
 
 
 def test_session_cookie_flags(client):
-    cookie = client.get('/login').headers['Set-Cookie']
-    assert 'HttpOnly' in cookie
-    assert 'SameSite=Lax' in cookie
-    assert 'Secure' not in cookie
+    cookie = client.get("/login").headers['Set-Cookie']
+    assert "HttpOnly" in cookie
+    assert "SameSite=Lax" in cookie
+    assert "Secure" not in cookie
 
 
 def test_session_cookie_secure_option(monkeypatch, instance_dir):
     import runquery
-    monkeypatch.setenv('INSTANCE_DIR', str(instance_dir))
-    monkeypatch.setenv('SESSION_COOKIE_SECURE', 'true')
+    monkeypatch.setenv("INSTANCE_DIR", str(instance_dir))
+    monkeypatch.setenv("SESSION_COOKIE_SECURE", "true")
     app = runquery.create_app()
-    cookie = app.test_client().get('/login').headers['Set-Cookie']
-    assert 'Secure' in cookie
+    cookie = app.test_client().get("/login").headers['Set-Cookie']
+    assert "Secure" in cookie
 
 
 def test_token_refresh_does_not_log_tokens(logged_in, strava, capsys):
@@ -192,8 +192,8 @@ def test_token_refresh_does_not_log_tokens(logged_in, strava, capsys):
         token = dict(s['token_struct'])
         token['expires_at'] = time.time() - 10
         s['token_struct'] = token
-    assert logged_in.get('/settings').status_code == 200
-    assert strava.calls_of('refresh_access_token')
+    assert logged_in.get("/settings").status_code == 200
+    assert strava.calls_of("refresh_access_token")
     out = capsys.readouterr().out
     assert ACCESS_TOKEN not in out and REFRESH_TOKEN not in out
 
@@ -201,15 +201,15 @@ def test_token_refresh_does_not_log_tokens(logged_in, strava, capsys):
 # --- escaping ------------------------------------------------------------------
 
 def test_activity_name_is_escaped(logged_in, strava):
-    strava.add_activity(id=7, name='<img src=x onerror=alert(1)> & Co')
-    r = logged_in.get('/activity?id=7')
+    strava.add_activity(id=7, name="<img src=x onerror=alert(1)> & Co")
+    r = logged_in.get("/activity?id=7")
     assert r.status_code == 200
-    assert b'<img src=x' not in r.data
-    assert b'&lt;img src=x onerror=alert(1)&gt; &amp; Co' in r.data
+    assert b"<img src=x" not in r.data
+    assert b"&lt;img src=x onerror=alert(1)&gt; &amp; Co" in r.data
 
 
 # --- CSRF: write actions need POST ---------------------------------------------
 
-@pytest.mark.parametrize('url', ['/api/sync_activities?all=true', '/api/delete_athlete'])
+@pytest.mark.parametrize("url", ["/api/sync_activities?all=true", "/api/delete_athlete"])
 def test_write_endpoints_reject_get(logged_in, url):
     assert logged_in.get(url).status_code == 405

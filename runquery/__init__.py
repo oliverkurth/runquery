@@ -13,25 +13,25 @@ def create_app(test_config=None):
 
     # don't send the session cookie with cross-site POSTs or subrequests,
     # so other sites can't trigger actions as the logged-in user (CSRF)
-    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    app.config['SESSION_COOKIE_SAMESITE'] = "Lax"
 
     # the session cookie holds the session id, which gives access to the
     # strava tokens: when served over https, set SESSION_COOKIE_SECURE=true
     # so browsers never send it over plain http
-    if os.environ.get('SESSION_COOKIE_SECURE', '').lower() in ('1', 'true', 'yes'):
+    if os.environ.get('SESSION_COOKIE_SECURE', "").lower() in ("1", "true", "yes"):
         app.config['SESSION_COOKIE_SECURE'] = True
 
     if 'SERVER_NAME' in os.environ:
         app.config['SERVER_NAME'] = os.environ['SERVER_NAME']
 
     # DEBUG_MODE limits syncs to the latest 200 activities
-    if os.environ.get('DEBUG_MODE', '').lower() in ('1', 'true', 'yes'):
+    if os.environ.get('DEBUG_MODE', "").lower() in ("1", "true", "yes"):
         app.config['DEBUG_MODE'] = True
         print("debug mode is on, syncing at most 200 activities")
 
     if test_config is None:
         # load the instance config, if it exists, when not testing
-        app.config.from_pyfile('config.py', silent=True)
+        app.config.from_pyfile("config.py", silent=True)
     else:
         # load the test config if passed in
         app.config.from_mapping(test_config)
@@ -52,16 +52,16 @@ def create_app(test_config=None):
     app.register_blueprint(query.bp)
 
     # a simple page that says hello
-    @app.route('/hello')
+    @app.route("/hello")
     def hello():
-        return 'Hello, World!'
+        return "Hello, World!"
 
     return app
 
 def init_sessions(app):
     """ keep session data (strava tokens, oauth state) in files on the
         server; the cookie only carries a random session id """
-    session_dir = os.path.join(app.instance_path, 'sessions')
+    session_dir = os.path.join(app.instance_path, "sessions")
     os.makedirs(session_dir, mode=0o700, exist_ok=True)
     # the sessions hold strava tokens: keep the directory private
     if os.stat(session_dir).st_uid == os.getuid():
@@ -69,7 +69,7 @@ def init_sessions(app):
     else:
         print(f"warning: {session_dir} belongs to another user, sessions may fail")
 
-    app.config['SESSION_TYPE'] = 'cachelib'
+    app.config['SESSION_TYPE'] = "cachelib"
     app.config['SESSION_CACHELIB'] = FileSystemCache(session_dir, mode=0o600)
     # like flask's default cookie session: forget the session when the
     # browser closes. Stored sessions expire after PERMANENT_SESSION_LIFETIME.

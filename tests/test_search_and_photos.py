@@ -13,7 +13,7 @@ from stravalib import model
 # --- search ------------------------------------------------------------------
 
 def search(client, **filters):
-    r = client.post('/api/set_search', json=filters)
+    r = client.post("/api/set_search", json=filters)
     assert r.status_code == 200
     return json.loads(r.data)
 
@@ -24,16 +24,16 @@ def names(result):
 
 @pytest.fixture
 def mixed(strava):
-    strava.add_activity(id=1, name='Lunch Run', type='Run')
-    strava.add_activity(id=2, name='Road Ride', type='Ride')
-    strava.add_activity(id=3, name='Zwift Ride', type='VirtualRide')
-    strava.add_activity(id=4, name='Commute', type='EBikeRide')
-    strava.add_activity(id=5, name='Dog Walk', type='Walk', distance=3000.0)
-    strava.add_activity(id=6, name='Gym', type='WeightTraining', distance=0.0, start_latlng=None)
+    strava.add_activity(id=1, name="Lunch Run", type="Run")
+    strava.add_activity(id=2, name="Road Ride", type="Ride")
+    strava.add_activity(id=3, name="Zwift Ride", type="VirtualRide")
+    strava.add_activity(id=4, name="Commute", type="EBikeRide")
+    strava.add_activity(id=5, name="Dog Walk", type="Walk", distance=3000.0)
+    strava.add_activity(id=6, name="Gym", type="WeightTraining", distance=0.0, start_latlng=None)
 
 
 def test_search_requires_login(client):
-    assert client.post('/api/set_search', json={}).status_code == 401
+    assert client.post("/api/set_search", json={}).status_code == 401
 
 
 def test_search_all(logged_in, mixed):
@@ -41,36 +41,36 @@ def test_search_all(logged_in, mixed):
 
 
 def test_ride_filter_includes_all_ride_types(logged_in, mixed):
-    assert names(search(logged_in, type_ride=True)) == ['Commute', 'Road Ride', 'Zwift Ride']
+    assert names(search(logged_in, type_ride=True)) == ["Commute", "Road Ride", "Zwift Ride"]
 
 
 def test_type_filters_combine(logged_in, mixed):
-    assert names(search(logged_in, type_run=True, type_walk=True)) == ['Dog Walk', 'Lunch Run']
+    assert names(search(logged_in, type_run=True, type_walk=True)) == ["Dog Walk", "Lunch Run"]
 
 
 def test_title_words(logged_in, mixed):
-    assert names(search(logged_in, title_words='ride ROAD')) == ['Road Ride']
+    assert names(search(logged_in, title_words="ride ROAD")) == ["Road Ride"]
 
 
 def test_min_distance(logged_in, mixed):
-    assert 'Dog Walk' not in names(search(logged_in, min_dist='5'))
+    assert "Dog Walk" not in names(search(logged_in, min_dist="5"))
 
 
 def test_search_only_zero_distance(logged_in, mixed):
-    result = search(logged_in, title_words='gym')
-    assert names(result) == ['Gym']
-    assert result['stats']['per_dist']['pace'] == '-'
+    result = search(logged_in, title_words="gym")
+    assert names(result) == ["Gym"]
+    assert result['stats']['per_dist']['pace'] == "-"
 
 
 def test_search_within_bounds_skips_activities_without_gps(logged_in, mixed):
     bounds = {'_southWest': {'lat': 46.0, 'lng': 7.0}, '_northEast': {'lat': 48.0, 'lng': 9.0}}
     result = search(logged_in, within_bounds=True, mapbounds=bounds)
-    assert 'Gym' not in names(result)
+    assert "Gym" not in names(result)
     assert len(result['results']) == 5
 
 
 def test_search_no_match_has_empty_stats(logged_in, mixed):
-    result = search(logged_in, title_words='nothing-matches')
+    result = search(logged_in, title_words="nothing-matches")
     assert result == {'results': [], 'stats': {}}
 
 
@@ -92,7 +92,7 @@ def photo_at(seconds):
     return Obj(created_at=START + dt.timedelta(seconds=seconds))
 
 
-@pytest.mark.parametrize('streams', [
+@pytest.mark.parametrize("streams", [
     None,
     {},
     {'time': Obj(data=[0, 100])},
@@ -102,7 +102,7 @@ def test_photo_location_without_usable_streams(streams):
     assert query.get_photo_location(Obj(start_date=START), streams, photo_at(10)) is None
 
 
-@pytest.mark.parametrize('seconds, expected', [
+@pytest.mark.parametrize("seconds, expected", [
     (-5, None),                 # before the start
     (0, [5, 5]),
     (40, [6, 6]),
@@ -120,52 +120,52 @@ def activity_with_photo(strava, athlete_dir):
     d = make_activity(id=31)
     strava.activities[31] = d
     save_cached_activity(athlete_dir, d)
-    strava.photos[31] = [make_photo(created_at='2026-01-02T08:00:40Z', location=[1.0, 2.0])]
+    strava.photos[31] = [make_photo(created_at="2026-01-02T08:00:40Z", location=[1.0, 2.0])]
     return d
 
 
 def test_get_photos_without_latlng_skips_streams(logged_in, strava, activity_with_photo):
-    r = logged_in.get('/api/get_photos?get_latlng=false&size=2048&id=31')
+    r = logged_in.get("/api/get_photos?get_latlng=false&size=2048&id=31")
     assert r.status_code == 200
     photos = json.loads(r.data)
-    assert [p['unique_id'] for p in photos] == ['photo-1']
+    assert [p['unique_id'] for p in photos] == ["photo-1"]
     assert photos[0]['latlng'] == [1.0, 2.0]     # the photo's own location
-    assert strava.calls_of('get_activity_streams') == []
+    assert strava.calls_of("get_activity_streams") == []
 
 
 def test_get_photos_places_photo_on_track(logged_in, strava, activity_with_photo):
     strava.streams[31] = {'time': make_stream([0, 50, 100]),
                           'latlng': make_stream([[5.0, 5.0], [6.0, 6.0], [7.0, 7.0]])}
-    r = logged_in.get('/api/get_photos?get_latlng=true&size=2048&id=31')
+    r = logged_in.get("/api/get_photos?get_latlng=true&size=2048&id=31")
     assert json.loads(r.data)[0]['latlng'] == [6.0, 6.0]
 
 
 def test_get_photos_for_activity_without_gps(logged_in, strava, activity_with_photo):
     # indoor activity: no streams at all
-    r = logged_in.get('/api/get_photos?get_latlng=true&size=2048&id=31')
+    r = logged_in.get("/api/get_photos?get_latlng=true&size=2048&id=31")
     assert r.status_code == 200
     assert json.loads(r.data)[0]['latlng'] == [1.0, 2.0]
 
 
 def test_get_photos_only_for_own_activities(logged_in, strava):
     strava.photos[99] = [make_photo()]
-    r = logged_in.get('/api/get_photos?id=99')
+    r = logged_in.get("/api/get_photos?id=99")
     assert json.loads(r.data) == []
-    assert strava.calls_of('get_activity_photos') == []
+    assert strava.calls_of("get_activity_photos") == []
 
 
 def test_load_photos_skips_corrupt_files(app, athlete_dir):
-    photos_dir = athlete_dir / 'activities' / '31' / 'photos' / '0'
+    photos_dir = athlete_dir / "activities" / "31" / "photos" / "0"
     photos_dir.mkdir(parents=True)
-    (photos_dir / 'a.json').write_text(to_model(model.ActivityPhoto, make_photo(unique_id='good-1')).json())
-    (photos_dir / 'b.json').write_text('{broken')
-    (photos_dir / 'c.json').write_text(to_model(model.ActivityPhoto, make_photo(unique_id='good-2')).json())
+    (photos_dir / "a.json").write_text(to_model(model.ActivityPhoto, make_photo(unique_id="good-1")).json())
+    (photos_dir / "b.json").write_text("{broken")
+    (photos_dir / "c.json").write_text(to_model(model.ActivityPhoto, make_photo(unique_id="good-2")).json())
 
     class A:
         id = athlete_dir.name
     with app.app_context():
-        photos = query.load_photos(None, A(), '31')
-    assert sorted(p.unique_id for p in photos) == ['good-1', 'good-2']
+        photos = query.load_photos(None, A(), "31")
+    assert sorted(p.unique_id for p in photos) == ["good-1", "good-2"]
 
 
 # --- pages -------------------------------------------------------------------------
@@ -176,11 +176,11 @@ class IdCollector(HTMLParser):
         self.ids = set()
 
     def handle_starttag(self, tag, attrs):
-        self.ids.update(v for k, v in attrs if k == 'id')
+        self.ids.update(v for k, v in attrs if k == "id")
 
 
 def test_settings_page_has_status_cells_for_its_scripts(logged_in):
-    html = logged_in.get('/settings').data.decode()
+    html = logged_in.get("/settings").data.decode()
     parser = IdCollector()
     parser.feed(html)
     used = set(re.findall(r"'(\w+_status)'", html))
@@ -188,16 +188,16 @@ def test_settings_page_has_status_cells_for_its_scripts(logged_in):
 
 
 def test_index_shows_connect_button_when_logged_out(client):
-    r = client.get('/')
+    r = client.get("/")
     assert r.status_code == 200
-    assert b'https://www.strava.com/oauth/authorize' in r.data
+    assert b"https://www.strava.com/oauth/authorize" in r.data
 
 
 def test_index_redirects_to_search_when_logged_in(logged_in):
-    r = logged_in.get('/')
+    r = logged_in.get("/")
     assert r.status_code == 302
-    assert r.headers['Location'] == '/search'
+    assert r.headers['Location'] == "/search"
 
 
 def test_search_page(logged_in):
-    assert logged_in.get('/search').status_code == 200
+    assert logged_in.get("/search").status_code == 200

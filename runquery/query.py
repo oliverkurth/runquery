@@ -21,15 +21,15 @@ import secrets
 import hmac
 
 
-CLIENT_ID='3724'
+CLIENT_ID="3724"
 # we want an exception if unset
 CLIENT_SECRET=os.environ['STRAVA_CLIENT_SECRET']
 
-bp = Blueprint('query', __name__)
+bp = Blueprint("query", __name__)
 
 main_menu = [
-        {"name" : "settings", "link" : "/settings", "label" : "Settings"},
-        {"name" : "search", "link" : "/search", "label" : "Search"},
+        {'name' : "settings", 'link' : "/settings", 'label' : "Settings"},
+        {'name' : "search", 'link' : "/search", 'label' : "Search"},
 ]
 
 # helper to create directory tree without complains when it exists:
@@ -39,29 +39,29 @@ def make_dirs(d):
 class NoToken(Exception):
     pass
 
-ACTIVITY_ID_RE = re.compile(r'[0-9]+')
+ACTIVITY_ID_RE = re.compile(r"[0-9]+")
 
 def is_activity_id(value):
     """ activity ids end up in file paths, so allow only ASCII digits """
     return value is not None and ACTIVITY_ID_RE.fullmatch(value) is not None
 
-def local_page(page, default='/search'):
+def local_page(page, default="/search"):
     """ return page if it is a path on this site, else default.
         Guards the post-login redirect against sending users to other sites. """
-    if not page or not page.startswith('/') or page.startswith('//'):
+    if not page or not page.startswith("/") or page.startswith("//"):
         return default
     # browsers treat '\\' like '/' and drop tabs and newlines, so these
     # could turn the path into '//other.site'
-    if '\\' in page or any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in page):
+    if "\\" in page or any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in page):
         return default
     return page
 
-@bp.route('/authorized')
+@bp.route("/authorized")
 def authorized():
     # the state must match the one we put into the authorization url,
     # otherwise this could be someone else's login (login CSRF)
     expected_state = session.pop('oauth_state', None)
-    state = request.args.get('state') or ''
+    state = request.args.get('state') or ""
     if not expected_state or not hmac.compare_digest(state, expected_state):
         return 'Login failed: invalid or expired state. <a href="/">Try again</a>', 400
 
@@ -92,11 +92,11 @@ def authorized():
 
 def strava_authorize_url(page=None):
     client = Client()
-    url = url_for('query.authorized', _external=True, page=page)
+    url = url_for("query.authorized", _external=True, page=page)
     state = secrets.token_urlsafe(32)
     session['oauth_state'] = state
     return client.authorization_url(
-        scope=['profile:read_all','activity:read_all'],
+        scope=["profile:read_all","activity:read_all"],
         client_id=CLIENT_ID,
         redirect_uri=url,
         state=state)
@@ -138,9 +138,9 @@ def create_context():
     if athlete is None:
         athlete = client.get_athlete()
 
-        athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
+        athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
         make_dirs(athlete_dir)
-        with open(os.path.join(athlete_dir, 'athlete.json'), 'w') as f:
+        with open(os.path.join(athlete_dir, "athlete.json"), "w") as f:
             f.write(athlete.json())
         session['athlete_id'] = athlete.id
 
@@ -154,11 +154,11 @@ def load_cached_athlete(athlete_id):
         or None if there is none or it is too old """
     if athlete_id is None:
         return None
-    fname = os.path.join(current_app.instance_path, 'athletes', str(int(athlete_id)), 'athlete.json')
+    fname = os.path.join(current_app.instance_path, "athletes", str(int(athlete_id)), "athlete.json")
     try:
         if time.time() - os.path.getmtime(fname) > ATHLETE_MAX_AGE:
             return None
-        with open(fname, 'r') as f:
+        with open(fname, "r") as f:
             d = json.load(f)
     except (OSError, ValueError):
         return None
@@ -167,23 +167,23 @@ def load_cached_athlete(athlete_id):
     return athlete
 
 def delete_athlete(athlete):
-    athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
+    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
     if os.path.isdir(athlete_dir):
         shutil.rmtree(athlete_dir)
 
 def get_saved_activity_ids(athlete):
-    athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
-    activities_dir = os.path.join(athlete_dir, 'activities')
+    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
+    activities_dir = os.path.join(athlete_dir, "activities")
 
     files = glob.glob(os.path.join(activities_dir, "*.json"))
-    ids = [int(os.path.basename(fname).split('.')[0]) for fname in files]
+    ids = [int(os.path.basename(fname).split(".")[0]) for fname in files]
     ids.sort()
 
     return ids
 
 def dir_is_complete(directory, force, max_age=None):
     if not force:
-        completed_file = os.path.join(directory, 'COMPLETE')
+        completed_file = os.path.join(directory, "COMPLETE")
         if os.path.isfile(completed_file):
             if max_age == None:
                 return True
@@ -195,16 +195,16 @@ def dir_is_complete(directory, force, max_age=None):
     return False
 
 def dir_set_complete(directory):
-    completed_file = os.path.join(directory, 'COMPLETE')
+    completed_file = os.path.join(directory, "COMPLETE")
     # timestamp into file
-    with open(completed_file, 'w') as f:
+    with open(completed_file, "w") as f:
         f.write(f"{int(time.time())}")
 
 def refresh_activities(client, athlete, force=False, all=False):
     print(f"refreshing activities, force={force}, all={all}")
 
-    athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
-    activities_dir = os.path.join(athlete_dir, 'activities')
+    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
+    activities_dir = os.path.join(athlete_dir, "activities")
     if not os.path.isdir(activities_dir):
         make_dirs(activities_dir)
 
@@ -215,14 +215,14 @@ def refresh_activities(client, athlete, force=False, all=False):
     if all:
         # a full refresh picks up changes made on strava, so drop the
         # cached details too, they are fetched again when viewed
-        shutil.rmtree(os.path.join(activities_dir, 'detailed'), ignore_errors=True)
+        shutil.rmtree(os.path.join(activities_dir, "detailed"), ignore_errors=True)
     else:
         ids = get_saved_activity_ids(athlete)
         if len(ids) > 0:
             last_id = ids[-1]
-            with open(os.path.join(activities_dir, f"{last_id}.json"), 'r') as f:
+            with open(os.path.join(activities_dir, f"{last_id}.json"), "r") as f:
                 a = json.load(f)
-                last_start_time = datetime.strptime(a['start_date'], '%Y-%m-%dT%H:%M:%S+00:00')
+                last_start_time = datetime.strptime(a['start_date'], "%Y-%m-%dT%H:%M:%S+00:00")
                 print(f"last start time was {a['start_date']} ({last_start_time})")
         else:
             print("no activities found, refreshing all")
@@ -234,7 +234,7 @@ def refresh_activities(client, athlete, force=False, all=False):
     activities = client.get_activities(after=last_start_time, limit=limit)
     count = 0
     for activity in activities:
-        with open(os.path.join(activities_dir, f"{activity.id}.json"), 'w') as f:
+        with open(os.path.join(activities_dir, f"{activity.id}.json"), "w") as f:
             f.write(activity.json())
         count = count + 1
     print(f"retrieved {count} activities")
@@ -242,8 +242,8 @@ def refresh_activities(client, athlete, force=False, all=False):
     dir_set_complete(activities_dir)
 
 def load_activities(client, athlete, num=25, start=0):
-    athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
-    activities_dir = os.path.join(athlete_dir, 'activities')
+    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
+    activities_dir = os.path.join(athlete_dir, "activities")
 
     ids = get_saved_activity_ids(athlete)
     ids = ids[::-1]            # reverse
@@ -252,7 +252,7 @@ def load_activities(client, athlete, num=25, start=0):
 
     activities = []
     for id in ids:
-        with open(os.path.join(activities_dir, f"{id}.json"), 'r') as f:
+        with open(os.path.join(activities_dir, f"{id}.json"), "r") as f:
             d = json.load(f)
         activity = stravalib.model.Activity()
         activity.from_dict(d)
@@ -262,9 +262,9 @@ def load_activities(client, athlete, num=25, start=0):
     return activities
 
 def refresh_photos(client, athlete, activity_id, force=False, size=None):
-    athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
-    activities_dir = os.path.join(athlete_dir, 'activities')
-    photos_dir = os.path.join(activities_dir, activity_id, 'photos' , '0' if size == None else str(size))
+    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
+    activities_dir = os.path.join(athlete_dir, "activities")
+    photos_dir = os.path.join(activities_dir, activity_id, "photos" , "0" if size == None else str(size))
 
     if not os.path.isdir(photos_dir):
         make_dirs(photos_dir)
@@ -274,20 +274,20 @@ def refresh_photos(client, athlete, activity_id, force=False, size=None):
 
     photos = client.get_activity_photos(activity_id, size=size)
     for photo in photos:
-        with open(os.path.join(photos_dir, f"{photo.unique_id}.json"), 'w') as f:
+        with open(os.path.join(photos_dir, f"{photo.unique_id}.json"), "w") as f:
             f.write(photo.json())
 
     dir_set_complete(photos_dir)
 
 def load_photos(client, athlete, activity_id, size=None):
-    athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
-    activities_dir = os.path.join(athlete_dir, 'activities')
-    photos_dir = os.path.join(activities_dir, activity_id, 'photos' , '0' if size == None else str(size))
+    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
+    activities_dir = os.path.join(athlete_dir, "activities")
+    photos_dir = os.path.join(activities_dir, activity_id, "photos" , "0" if size == None else str(size))
 
     photos = []
     files = glob.glob(os.path.join(photos_dir, "*.json"))
     for fname in files:
-        with open(fname, 'r') as f:
+        with open(fname, "r") as f:
             try:
                 d = json.load(f)
             except json.decoder.JSONDecodeError as e:
@@ -302,9 +302,9 @@ def load_photos(client, athlete, activity_id, size=None):
     return photos
 
 def refresh_streams(client, athlete, activity_id, force=False):
-    athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
-    activities_dir = os.path.join(athlete_dir, 'activities')
-    streams_dir = os.path.join(activities_dir, activity_id, 'streams')
+    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
+    activities_dir = os.path.join(athlete_dir, "activities")
+    streams_dir = os.path.join(activities_dir, activity_id, "streams")
 
     if not os.path.isdir(streams_dir):
         make_dirs(streams_dir)
@@ -312,29 +312,29 @@ def refresh_streams(client, athlete, activity_id, force=False):
     if dir_is_complete(streams_dir, force):
         return
 
-    types = ['time', 'latlng']
+    types = ["time", "latlng"]
     stream = client.get_activity_streams(activity_id, types=types)
     for type in types:
         if not type in stream:
             continue
-        with open(os.path.join(streams_dir, f"{type}.json"), 'w') as f:
+        with open(os.path.join(streams_dir, f"{type}.json"), "w") as f:
             f.write(stream[type].json())
 
     dir_set_complete(streams_dir)
 
 def load_streams(client, athlete, activity_id):
-    athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
-    activities_dir = os.path.join(athlete_dir, 'activities')
-    streams_dir = os.path.join(activities_dir, activity_id, 'streams')
+    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
+    activities_dir = os.path.join(athlete_dir, "activities")
+    streams_dir = os.path.join(activities_dir, activity_id, "streams")
 
     streams = {}
     files = glob.glob(os.path.join(streams_dir, "*.json"))
     for fname in files:
         stream_type = os.path.basename(fname)[0:-5]
-        if not stream_type in ['time', 'latlng']:
+        if not stream_type in ["time", "latlng"]:
             continue
         try:
-            with open(fname, 'r') as f:
+            with open(fname, "r") as f:
                 d = json.load(f)
             stream = stravalib.model.Stream()
             stream.from_dict(d)
@@ -348,7 +348,7 @@ def load_streams(client, athlete, activity_id):
 # activity types shown with speed instead of pace, and matched by the
 # "ride" search filter. MountainBikeRide, GravelRide etc. are only in
 # sport_type; their type is Ride.
-RIDE_TYPES = {'Ride', 'VirtualRide', 'EBikeRide', 'Handcycle', 'Velomobile'}
+RIDE_TYPES = {"Ride", "VirtualRide", "EBikeRide", "Handcycle", "Velomobile"}
 
 def is_ride(a):
     return str(a.type) in RIDE_TYPES
@@ -359,10 +359,10 @@ def _pace_str(minutes, unit):
     return f"{total // 60}:{total % 60:02d} /{unit}"
 
 def activity_dict(athlete, a):
-    unit_mph = unithelper.UnitConverter('mile/hour')
+    unit_mph = unithelper.UnitConverter("mile/hour")
 
     elapsed_time = unithelper.seconds(a.elapsed_time.total_seconds())
-    if athlete.measurement_preference == 'feet':
+    if athlete.measurement_preference == "feet":
         distance = f"{unithelper.miles(a.distance):.2f}"
         gain = f"{unithelper.feet(a.total_elevation_gain):.0f}"
         if is_ride(a):
@@ -370,15 +370,15 @@ def activity_dict(athlete, a):
                 speed = f"{unithelper.mph(a.average_speed):.2f}"
                 elapsed_speed = f"{unithelper.mph(a.distance/elapsed_time):.2f}"
             except ZeroDivisionError:
-                speed = 'NaN'
-                elapsed_speed = 'NaN'
+                speed = "NaN"
+                elapsed_speed = "NaN"
         else:
             try:
-                speed = _pace_str(60/unit_mph(a.average_speed).num, 'mi')
-                elapsed_speed = _pace_str(60/unit_mph(a.distance/elapsed_time).num, 'mi')
+                speed = _pace_str(60/unit_mph(a.average_speed).num, "mi")
+                elapsed_speed = _pace_str(60/unit_mph(a.distance/elapsed_time).num, "mi")
             except ZeroDivisionError:
-                speed = 'NaN'
-                elapsed_speed = 'NaN'
+                speed = "NaN"
+                elapsed_speed = "NaN"
     else:
         distance = f"{unithelper.kilometers(a.distance):.2f}"
         gain = f"{unithelper.meters(a.total_elevation_gain):.0f}"
@@ -387,32 +387,32 @@ def activity_dict(athlete, a):
                 speed = f"{unithelper.kph(a.average_speed):.2f}"
                 elapsed_speed = f"{unithelper.kph(a.distance/elapsed_time):.2f}"
             except ZeroDivisionError:
-                speed = 'NaN'
-                elapsed_speed = 'NaN'
+                speed = "NaN"
+                elapsed_speed = "NaN"
         else:
             try:
-                speed = _pace_str(60/unithelper.kph(a.average_speed).num, 'km')
-                elapsed_speed = _pace_str(60/unithelper.kph(a.distance/elapsed_time).num, 'km')
+                speed = _pace_str(60/unithelper.kph(a.average_speed).num, "km")
+                elapsed_speed = _pace_str(60/unithelper.kph(a.distance/elapsed_time).num, "km")
             except ZeroDivisionError:
-                speed = 'NaN'
-                elapsed_speed = 'NaN'
+                speed = "NaN"
+                elapsed_speed = "NaN"
 
     date = a.start_date_local.strftime(athlete.date_preference or "%a, %d %b %Y")
     weekday = calendar.day_name[a.start_date_local.weekday()]
 
-    workout_type = ''
-    if a.type == 'Run':
-        workout_type = ['', 'Race', 'Long Run', 'Workout'][int(a.workout_type or 0)]
+    workout_type = ""
+    if a.type == "Run":
+        workout_type = ["", "Race", "Long Run", "Workout"][int(a.workout_type or 0)]
 
-    garmin_link = ''
+    garmin_link = ""
     if a.external_id:
-        if a.external_id.startswith('garmin_push_'):
-            garmin_id = a.external_id.split('_')[2]
+        if a.external_id.startswith("garmin_push_"):
+            garmin_id = a.external_id.split("_")[2]
             garmin_link = f"https://connect.garmin.com/modern/activity/{garmin_id}"
 
     return {
             'id' : a.id,
-            'link' : url_for('query.show_activity', id=a.id),
+            'link' : url_for("query.show_activity", id=a.id),
             'strava_link' : f"https://www.strava.com/activities/{a.id}",
             'garmin_link' : garmin_link,
             'name' : a.name,
@@ -430,30 +430,30 @@ def activity_dict(athlete, a):
             'polyline' : a.map.polyline or a.map.summary_polyline
         }
 
-@bp.route('/login')
+@bp.route("/login")
 def show_login():
     page = local_page(request.args.get('page'))
     return strava_login(page=page)
 
-@bp.route('/settings')
+@bp.route("/settings")
 def show_settings():
     try:
         client, athlete = create_context()
         return render_template(
-                               'query/settings.html', a=athlete,
-                               menu=main_menu, active_name='settings')
+                               "query/settings.html", a=athlete,
+                               menu=main_menu, active_name="settings")
     except (NoToken, AccessUnauthorized):
-        return strava_login(page='/settings')
+        return strava_login(page="/settings")
 
 def load_detailed_activity(client, athlete, id):
-    athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
-    activities_dir = os.path.join(athlete_dir, 'activities', 'detailed')
+    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
+    activities_dir = os.path.join(athlete_dir, "activities", "detailed")
     if not os.path.isdir(activities_dir):
         make_dirs(activities_dir)
 
     filename = os.path.join(activities_dir, f"{id}.json")
     if os.path.isfile(filename):
-        with open(filename, 'r') as f:
+        with open(filename, "r") as f:
             activity = stravalib.model.Activity()
             activity.from_dict(json.load(f))
     else:
@@ -464,12 +464,12 @@ def load_detailed_activity(client, athlete, id):
 
     return activity
 
-@bp.route('/activity')
+@bp.route("/activity")
 def show_activity():
     id = request.args.get('id')
     if not is_activity_id(id):
-        return render_template('404.html', object="activity",
-                               menu=main_menu, active_name='search'), 404
+        return render_template("404.html", object="activity",
+                               menu=main_menu, active_name="search"), 404
     try:
         client, athlete = create_context()
 
@@ -477,21 +477,21 @@ def show_activity():
         activity = load_detailed_activity(client, athlete, id)
 
         return render_template(
-                               'query/activity.html', a=activity_dict(athlete, activity),
-                               menu=main_menu, active_name='search')
+                               "query/activity.html", a=activity_dict(athlete, activity),
+                               menu=main_menu, active_name="search")
 
     except (NoToken, AccessUnauthorized):
-        return strava_login(page=url_for('query.show_activity', id=id))
+        return strava_login(page=url_for("query.show_activity", id=id))
     except ObjectNotFound:
-        return render_template('404.html', object="activity",
-                               menu=main_menu, active_name='search'), 404
+        return render_template("404.html", object="activity",
+                               menu=main_menu, active_name="search"), 404
 
 def calc_stats(athlete, activities):
     stats = {}
-    subs = ['total', 'per_activity', 'per_time', 'per_dist']
-    metrics = ['dist', 'time', 'elevation']
+    subs = ["total", "per_activity", "per_time", "per_dist"]
+    metrics = ["dist", "time", "elevation"]
 
-    if athlete.measurement_preference != 'feet':
+    if athlete.measurement_preference != "feet":
         units_used = {
             #'dist': unithelper.kilometers, # km results in 0 per_dist stats, reason unknown
             'dist': unithelper.meters,
@@ -551,23 +551,23 @@ def _seconds_to_timestr(seconds):
 
 def stats_localize(athlete, stats):
 
-    if athlete.measurement_preference != 'feet':
+    if athlete.measurement_preference != "feet":
         ath_units = {
             'dist': unithelper.kilometers,
             'time' : unithelper.seconds,
             'elevation': unithelper.meters,
             'speed': unithelper.kph,
-            'pace': unithelper.UnitConverter('min/km'),
-            'pace_unit': 'km'
+            'pace': unithelper.UnitConverter("min/km"),
+            'pace_unit': "km"
         }
     else:
         ath_units = {
             'dist': unithelper.miles,
             'time' : unithelper.seconds,
             'elevation' : unithelper.feet,
-            'speed': unithelper.UnitConverter('mile/hour'), # unithelper.mph,
-            'pace': unithelper.UnitConverter('min/mile'),
-            'pace_unit': 'mi'
+            'speed': unithelper.UnitConverter("mile/hour"), # unithelper.mph,
+            'pace': unithelper.UnitConverter("min/mile"),
+            'pace_unit': "mi"
         }
 
     sdict = {}
@@ -586,45 +586,45 @@ def stats_localize(athlete, stats):
 
     sdict_per_time = {}
     if stats['per_time'] is None:
-        sdict_per_time['speed'] = '-'
+        sdict_per_time['speed'] = "-"
     else:
         sdict_per_time['speed'] = f"{ath_units['speed'](stats['per_time']['dist']):.2f}"
     sdict['per_time'] = sdict_per_time
 
     sdict_per_dist = {}
     if stats['per_dist'] is None:
-        sdict_per_dist['pace'] = '-'
+        sdict_per_dist['pace'] = "-"
     else:
         sdict_per_dist['pace'] = _pace_str(ath_units['pace'](stats['per_dist']['time']).num, ath_units['pace_unit'])
     sdict['per_dist'] = sdict_per_dist
 
     return sdict
 
-@bp.route('/api/sync_activities', methods=['POST'])
+@bp.route("/api/sync_activities", methods=["POST"])
 def api_sync_activities():
-    sync_all = (request.get_json(silent=True) or {}).get('all') is True
+    sync_all = (request.get_json(silent=True) or {}).get("all") is True
     try:
         client, athlete = create_context()
         refresh_activities(client, athlete, force=True, all=sync_all)
-        return json.dumps({'success':'ok'})
+        return json.dumps({'success':"ok"})
     except (NoToken, AccessUnauthorized):
-        return json.dumps({'error' : 'unauthorized'}), 401
+        return json.dumps({'error' : "unauthorized"}), 401
 
-@bp.route('/api/delete_athlete', methods=['POST'])
+@bp.route("/api/delete_athlete", methods=["POST"])
 def api_delete_athlete():
     try:
         client, athlete = create_context()
         delete_athlete(athlete)
-        return json.dumps({'success':'ok'})
+        return json.dumps({'success':"ok"})
     except (NoToken, AccessUnauthorized):
-        return json.dumps({'error' : 'unauthorized'}), 401
+        return json.dumps({'error' : "unauthorized"}), 401
 
 # When user zoomed out of the map too far and into one
 # of the parallel worlds longitudes may be out of range
 def normalizeValue(value, norm):
    return (value + norm) % (norm * 2) - norm
 
-@bp.route('/api/set_search', methods=['POST'])
+@bp.route("/api/set_search", methods=["POST"])
 def api_set_search():
     filter = request.get_json(force=True)
     try:
@@ -632,11 +632,11 @@ def api_set_search():
         refresh_activities(client, athlete)
         activities = load_activities(client, athlete, num=None)
 
-        title_words = (filter.get('title_words') or '').strip().split()
+        title_words = (filter.get('title_words') or "").strip().split()
         title_words = [w.lower() for w in title_words] 
 
         have_type = False
-        for type in ['run', 'ride', 'hike', 'walk']:
+        for type in ["run", "ride", "hike", "walk"]:
             flag = filter.get('type_' + type)
             if flag:
                 have_type = True
@@ -644,13 +644,13 @@ def api_set_search():
 
         date_before = None
         if filter.get('date_before'):
-            date_before = datetime.strptime(filter.get('date_before'), '%Y-%m-%d')
+            date_before = datetime.strptime(filter.get('date_before'), "%Y-%m-%d")
 
         date_after = None
         if filter.get('date_after'):
-            date_after = datetime.strptime(filter.get('date_after'), '%Y-%m-%d')
+            date_after = datetime.strptime(filter.get('date_after'), "%Y-%m-%d")
 
-        if athlete.measurement_preference == 'feet':
+        if athlete.measurement_preference == "feet":
             dist_unit = unithelper.miles
             gain_unit = unithelper.feet
         else:
@@ -683,8 +683,8 @@ def api_set_search():
 
             if have_type:
                 is_type = False
-                for t in ['run', 'ride', 'hike', 'walk']:
-                    a_type = 'ride' if is_ride(a) else str(a.type).lower()
+                for t in ["run", "ride", "hike", "walk"]:
+                    a_type = "ride" if is_ride(a) else str(a.type).lower()
                     if a_type == t and filter.get('type_' + t):
                         is_type = True
                         break
@@ -744,7 +744,7 @@ def api_set_search():
  
         return(json.dumps({'results' : results, 'stats' : stats_localized }))
     except (NoToken, AccessUnauthorized):
-        return json.dumps({'error' : 'unauthorized'}), 401
+        return json.dumps({'error' : "unauthorized"}), 401
 
 def get_photo_location(activity, streams, photo):
     # activities without GPS (e.g. indoor) have no latlng stream
@@ -789,14 +789,14 @@ def get_photos_from_activity(activity, streams, photos, get_latlng):
         photo_list.append(photo_dict)
     return photo_list
 
-@bp.route('/api/get_photos')
+@bp.route("/api/get_photos")
 def api_get_photos():
     ids = request.args.get('id')
-    ids = ids.split(',')
+    ids = ids.split(",")
     size = request.args.get('size')
     if size != None:
         size = int(size)
-    get_latlng = (request.args.get('get_latlng') or '').lower() in ('1', 'true', 'yes')
+    get_latlng = (request.args.get('get_latlng') or "").lower() in ("1", "true", "yes")
     try:
         photo_list = []
         client, athlete = create_context()
@@ -823,23 +823,23 @@ def api_get_photos():
         return json.dumps(photo_list)
 
     except (NoToken, AccessUnauthorized):
-        return json.dumps({'error' : 'unauthorized'}), 401
+        return json.dumps({'error' : "unauthorized"}), 401
 
-@bp.route('/search')
+@bp.route("/search")
 def show_search():
     try:
         client, athlete = create_context()
-        return render_template('query/search.html',
-                               athlete=athlete, menu=main_menu, active_name='search')
+        return render_template("query/search.html",
+                               athlete=athlete, menu=main_menu, active_name="search")
     except (NoToken, AccessUnauthorized):
-        return strava_login(page='/search')
+        return strava_login(page="/search")
 
-@bp.route('/')
+@bp.route("/")
 def show_index():
     try:
         client, athlete = create_context()
-        return redirect('/search', code=302)
+        return redirect("/search", code=302)
     except (NoToken, AccessUnauthorized):
-        return render_template('query/connect.html', url=strava_authorize_url(page='/search'),
-                               menu=main_menu, active_name='search')
+        return render_template("query/connect.html", url=strava_authorize_url(page="/search"),
+                               menu=main_menu, active_name="search")
 
