@@ -21,6 +21,8 @@ import re
 import secrets
 import hmac
 
+from . import sync
+
 
 CLIENT_ID="3724"
 # we want an exception if unset
@@ -205,44 +207,14 @@ def dir_set_complete(directory):
 
 def refresh_activities(client, athlete, force=False, all=False):
     print(f"refreshing activities, force={force}, all={all}")
-
     athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
-    activities_dir = os.path.join(athlete_dir, "activities")
-    if not os.path.isdir(activities_dir):
-        make_dirs(activities_dir)
-
-    if dir_is_complete(activities_dir, force, max_age=3600):
-        return
-
-    last_start_time = None
     if all:
-        # a full refresh picks up changes made on strava, so drop the
-        # cached details too, they are fetched again when viewed
-        shutil.rmtree(os.path.join(activities_dir, "detailed"), ignore_errors=True)
+        count = None
+        if current_app.config.get('DEBUG_MODE'):
+            count = 200
+        sync.resync(client, athlete_dir, count=count)
     else:
-        ids = get_saved_activity_ids(athlete)
-        if len(ids) > 0:
-            last_id = ids[-1]
-            with open(os.path.join(activities_dir, f"{last_id}.json"), "r") as f:
-                a = json.load(f)
-                last_start_time = datetime.strptime(a['start_date'], "%Y-%m-%dT%H:%M:%S+00:00")
-                print(f"last start time was {a['start_date']} ({last_start_time})")
-        else:
-            print("no activities found, refreshing all")
-
-    limit = None
-    if current_app.config.get('DEBUG_MODE'):
-        limit = 200
-
-    activities = client.get_activities(after=last_start_time, limit=limit)
-    count = 0
-    for activity in activities:
-        with open(os.path.join(activities_dir, f"{activity.id}.json"), "w") as f:
-            f.write(activity.model_dump_json())
-        count = count + 1
-    print(f"retrieved {count} activities")
-
-    dir_set_complete(activities_dir)
+        sync.refresh(client, athlete_dir, current_app.config['SYNC_BATCH_SIZE'], force=force)
 
 def load_activities(client, athlete, num=25, start=0):
     athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))

@@ -7,6 +7,7 @@ import os
 import tempfile
 import time
 import urllib.parse
+from datetime import datetime
 
 import pytest
 
@@ -51,6 +52,10 @@ def make_activity(**overrides):
     return d
 
 
+def start_epoch(d):
+    return datetime.fromisoformat(d['start_date']).timestamp()
+
+
 def make_photo(**overrides):
     d = {
         'unique_id': "photo-1",
@@ -83,6 +88,8 @@ class FakeStrava:
         self.streams = {}             # activity id -> {type: stream dict}
         self.token_expires_at = time.time() + 6 * 3600
         self.calls = []
+        # when set, listing activities fails after this many were returned
+        self.fail_after = None
 
     def add_activity(self, **overrides):
         d = make_activity(**overrides)
@@ -122,9 +129,22 @@ class FakeClient:
         self.strava.calls.append(("get_athlete",))
         return to_model(model.DetailedAthlete, self.strava.athlete)
 
-    def get_activities(self, after=None, limit=None):
-        self.strava.calls.append(("get_activities", after, limit))
-        return [to_model(model.SummaryActivity, d) for d in self.strava.activities.values()]
+    def get_activities(self, before=None, after=None, limit=None):
+        """Like strava: newest first, but oldest first when only "after" is
+        given; both bounds exclusive. Lazy, so a cut-off can be simulated."""
+        self.strava.calls.append(("get_activities", before, after, limit))
+        found = [(start_epoch(d), d) for d in self.strava.activities.values()]
+        if before is not None:
+            found = [x for x in found if x[0] < before.timestamp()]
+        if after is not None:
+            found = [x for x in found if x[0] > after.timestamp()]
+        found.sort(key=lambda x: x[0], reverse=(after is None or before is not None))
+        if limit:
+            found = found[:limit]
+        for n, (_, d) in enumerate(found):
+            if self.strava.fail_after is not None and n >= self.strava.fail_after:
+                raise exc.Fault("simulated failure")
+            yield to_model(model.SummaryActivity, d)
 
     def get_activity(self, activity_id):
         self.strava.calls.append(("get_activity", str(activity_id)))

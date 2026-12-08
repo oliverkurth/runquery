@@ -1,0 +1,209 @@
+"""Fetching an athlete's activity list from Strava, a batch at a time.
+
+The fetched activities of an athlete always form one unbroken span of
+time, from the newest activity back to the oldest one fetched so far.
+sync.json in the athlete's directory records that span:
+
+  newest       start time (epoch seconds) of the newest fetched activity
+  oldest       start time (epoch seconds) of the oldest fetched activity
+  oldest_ids   ids of the fetched activities that started at `oldest`
+  reached_end  True once the oldest activity on Strava has been fetched
+  checked      when Strava was last asked for newer activities
+
+Older activities are fetched from below `oldest`, and the state is saved
+after every activity, so a fetch that was cut off resumes where it stopped.
+
+These functions take the athlete's directory instead of using the flask
+app, so they can also run outside a request.
+"""
+
+import glob
+import json
+import os
+import shutil
+import time
+from datetime import datetime, timezone
+
+
+STATE_FILE = "sync.json"
+
+# the marker that older versions wrote when a sync had finished
+LEGACY_COMPLETE = "COMPLETE"
+
+
+def empty_state():
+    return {
+        'newest': None,
+        'oldest': None,
+        'oldest_ids': [],
+        'reached_end': False,
+        'checked': 0,
+    }
+
+
+def activities_dir(athlete_dir):
+    return os.path.join(athlete_dir, "activities")
+
+
+def load_state(athlete_dir):
+    try:
+        with open(os.path.join(athlete_dir, STATE_FILE), "r") as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        return state_from_cache(athlete_dir)
+    state = empty_state()
+    state.update(saved)
+    return state
+
+
+def save_state(athlete_dir, state):
+    os.makedirs(athlete_dir, exist_ok=True)
+    fname = os.path.join(athlete_dir, STATE_FILE)
+    # write a new file and rename it, so the state is never half written
+    with open(f"{fname}.tmp", "w") as f:
+        json.dump(state, f)
+    os.replace(f"{fname}.tmp", fname)
+    try:
+        os.remove(os.path.join(activities_dir(athlete_dir), LEGACY_COMPLETE))
+    except FileNotFoundError:
+        pass
+
+
+def state_from_cache(athlete_dir):
+    """ the state of a cache that has no sync.json yet: older versions
+        fetched all activities in one go, and wrote the COMPLETE marker
+        with a timestamp once that had finished """
+    state = empty_state()
+    adir = activities_dir(athlete_dir)
+    for fname in glob.glob(os.path.join(adir, "*.json")):
+        try:
+            with open(fname, "r") as f:
+                d = json.load(f)
+            add_to_span(state, d['id'], epoch(datetime.fromisoformat(d['start_date'])))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    try:
+        with open(os.path.join(adir, LEGACY_COMPLETE), "r") as f:
+            state['checked'] = int(f.read() or 0)
+        state['reached_end'] = True
+    except (OSError, ValueError):
+        pass
+    return state
+
+
+def epoch(start_date):
+    return int(start_date.timestamp())
+
+
+def from_epoch(seconds):
+    return datetime.fromtimestamp(seconds, tz=timezone.utc)
+
+
+def add_to_span(state, activity_id, start):
+    if state['newest'] is None or start > state['newest']:
+        state['newest'] = start
+    if state['oldest'] is None or start < state['oldest']:
+        state['oldest'] = start
+        state['oldest_ids'] = [activity_id]
+    elif start == state['oldest'] and activity_id not in state['oldest_ids']:
+        state['oldest_ids'].append(activity_id)
+
+
+def save_activity(athlete_dir, activity):
+    adir = activities_dir(athlete_dir)
+    os.makedirs(adir, exist_ok=True)
+    with open(os.path.join(adir, f"{activity.id}.json"), "w") as f:
+        f.write(activity.model_dump_json())
+
+
+def fetch_older(client, athlete_dir, count=None):
+    """ fetch up to `count` activities older than the oldest one fetched so
+        far, or all of them if count is None. With nothing fetched yet, this
+        fetches the newest ones. Returns how many activities were saved. """
+    state = load_state(athlete_dir)
+    # stravalib takes a limit of 0 as no limit
+    if state['reached_end'] or (count is not None and count < 1):
+        return 0
+
+    before = None
+    limit = count
+    skip = set(state['oldest_ids'])
+    if state['oldest'] is None:
+        state['checked'] = int(time.time())
+    else:
+        # "before" excludes activities that started in the same second as the
+        # oldest one, and some of those may not be fetched yet: ask from one
+        # second later, and skip the ones already here
+        before = from_epoch(state['oldest'] + 1)
+        if limit is not None:
+            limit += len(skip)
+
+    seen = 0
+    saved = 0
+    # without "after", strava lists the activities newest first
+    for activity in client.get_activities(before=before, limit=limit):
+        seen += 1
+        if activity.id in skip:
+            continue
+        save_activity(athlete_dir, activity)
+        add_to_span(state, activity.id, epoch(activity.start_date))
+        save_state(athlete_dir, state)
+        saved += 1
+
+    if limit is None or seen < limit:
+        state['reached_end'] = True
+    save_state(athlete_dir, state)
+    print(f"fetched {saved} older activities, reached end: {state['reached_end']}")
+    return saved
+
+
+def fetch_newer(client, athlete_dir):
+    """ fetch the activities that started since the newest one fetched.
+        Returns how many of them weren't there before. """
+    state = load_state(athlete_dir)
+    if state['newest'] is None:
+        # the athlete had no activities: anything there now is new
+        save_state(athlete_dir, empty_state())
+        return fetch_older(client, athlete_dir, count=None)
+
+    # one second earlier, so activities that started in the same second as
+    # the newest one aren't missed: those already here are saved again
+    after = from_epoch(state['newest'] - 1)
+    newest = state['newest']
+    saved = 0
+    for activity in client.get_activities(after=after):
+        if not os.path.exists(os.path.join(activities_dir(athlete_dir), f"{activity.id}.json")):
+            saved += 1
+        save_activity(athlete_dir, activity)
+        newest = max(newest, epoch(activity.start_date))
+
+    # only moved on once everything is saved: a fetch that is cut off
+    # starts again from the same point
+    state = load_state(athlete_dir)
+    state['newest'] = newest
+    state['checked'] = int(time.time())
+    save_state(athlete_dir, state)
+    print(f"fetched {saved} newer activities")
+    return saved
+
+
+def refresh(client, athlete_dir, batch_size, force=False, max_age=3600):
+    """ what a search does: fetch the first batch if nothing has been
+        fetched yet, otherwise look for new activities, at most every
+        `max_age` seconds unless forced """
+    state = load_state(athlete_dir)
+    if state['newest'] is None and not state['reached_end']:
+        return fetch_older(client, athlete_dir, count=batch_size)
+    if force or time.time() - state['checked'] >= max_age:
+        return fetch_newer(client, athlete_dir)
+    print(f"{athlete_dir}: last refresh was less than {max_age} seconds ago")
+    return 0
+
+
+def resync(client, athlete_dir, count=None):
+    """ fetch the activity list again from the newest one, to pick up
+        changes made on strava. The cached details are dropped too, they
+        are fetched again when viewed. """
+    save_state(athlete_dir, empty_state())
+    shutil.rmtree(os.path.join(activities_dir(athlete_dir), "detailed"), ignore_errors=True)
+    return fetch_older(client, athlete_dir, count=count)

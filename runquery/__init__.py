@@ -29,6 +29,12 @@ def create_app(test_config=None):
         app.config['DEBUG_MODE'] = True
         print("debug mode is on, syncing at most 200 activities")
 
+    # how many activities a batch fetches: the first sync of a new user,
+    # and each "load more"
+    app.config['SYNC_BATCH_SIZE'] = int(os.environ.get('SYNC_BATCH_SIZE', "100"))
+    if app.config['SYNC_BATCH_SIZE'] < 1:
+        raise ValueError("SYNC_BATCH_SIZE must be at least 1")
+
     if test_config is None:
         # load the instance config, if it exists, when not testing
         app.config.from_pyfile("config.py", silent=True)

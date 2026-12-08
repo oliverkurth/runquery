@@ -25,11 +25,14 @@ If the app is served over HTTPS, also set `SESSION_COOKIE_SECURE=true`.
 This keeps browsers from ever sending the session cookie over plain HTTP.
 Leave it unset for plain HTTP, or logins won't stick.
 
+A new user's first search fetches only their newest activities, 100 by
+default. Set `SYNC_BATCH_SIZE` to change that number.
+
 ## For development
 
-`Dockerfile.flask` sets `DEBUG_MODE=TRUE`, which limits syncing to the
-latest 200 activities. Leave `DEBUG_MODE` unset, or set it to `false`, to
-sync all of them.
+`Dockerfile.flask` sets `DEBUG_MODE=TRUE`, which limits "Refresh all
+activities" to the latest 200. Leave `DEBUG_MODE` unset, or set it to
+`false`, to fetch all of them.
 
 `docker build -t runquery-flask -f Dockerfile.flask .`
 

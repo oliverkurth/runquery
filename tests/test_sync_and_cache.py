@@ -40,7 +40,7 @@ def test_sync_stores_activities(logged_in, strava, athlete_dir):
     assert logged_in.post("/api/sync_activities", json={'all': True}).status_code == 200
     stored = sorted(p.name for p in (athlete_dir / "activities").glob("*.json"))
     assert stored == ["11.json", "12.json"]
-    assert (athlete_dir / "activities" / "COMPLETE").exists()
+    assert (athlete_dir / "sync.json").exists()
 
 
 def test_api_requires_login(client):
@@ -150,7 +150,7 @@ def test_debug_mode_limits_sync(monkeypatch, instance_dir, strava):
     client = runquery.create_app().test_client()
     log_in(client)
     client.post("/api/sync_activities", json={'all': True})
-    assert strava.calls_of("get_activities")[-1][2] == 200
+    assert strava.calls_of("get_activities")[-1][3] == 200
 
 
 def test_make_dirs_is_idempotent(tmp_path):
