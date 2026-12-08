@@ -37,6 +37,17 @@ Then test it with:
 
 `docker run --rm -v $(pwd):/usr/src/app/ --env-file ./app.env -p 8282:8282 runquery-flask`
 
+## Running the tests
+
+The tests use a fake Strava client, so they need no Strava account,
+secrets or network access:
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+```
+
 ## For production
 
 `docker build -t runquery .`

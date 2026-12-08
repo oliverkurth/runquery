@@ -1,0 +1,109 @@
+import pytest
+
+from conftest import Athlete, make_activity, to_model
+from runquery import query
+from stravalib import model
+
+
+def activity(**overrides):
+    return to_model(model.Activity, make_activity(**overrides))
+
+
+@pytest.fixture
+def ctx(app):
+    # activity_dict uses url_for
+    with app.test_request_context():
+        yield
+
+
+@pytest.mark.parametrize('minutes, expected', [
+    (5.5, '5:30 /km'),
+    (10.0, '10:00 /km'),
+    (4 + 59.6 / 60, '5:00 /km'),   # rounding carries into the minutes
+    (9.999, '10:00 /km'),
+    (0.25, '0:15 /km'),
+])
+def test_pace_str(minutes, expected):
+    assert query._pace_str(minutes, 'km') == expected
+
+
+@pytest.mark.parametrize('seconds, expected', [
+    (0, '0:00:00'),
+    (59, '0:00:59'),
+    (3600 + 5 * 60 + 3, '1:05:03'),
+    (110 * 3600 + 15 * 60 + 54, '110:15:54'),
+    (1984.7, '0:33:04'),
+])
+def test_seconds_to_timestr(seconds, expected):
+    assert query._seconds_to_timestr(seconds) == expected
+
+
+def test_run_shows_pace_in_km(ctx):
+    # 10 km in 50 min moving, 55 min elapsed
+    d = query.activity_dict(Athlete('meters'), activity())
+    assert d['distance'] == '10.00 kilometer'
+    assert d['speed'] == '5:00 /km'
+    assert d['elapsed_speed'] == '5:30 /km'
+
+
+def test_run_shows_pace_in_miles(ctx):
+    d = query.activity_dict(Athlete('feet'), activity())
+    assert d['speed'] == '8:03 /mi'
+    assert d['elapsed_speed'] == '8:51 /mi'
+
+
+@pytest.mark.parametrize('ride_type', sorted(query.RIDE_TYPES))
+def test_ride_types_show_speed(ctx, ride_type):
+    d = query.activity_dict(Athlete('meters'), activity(type=ride_type))
+    assert d['speed'] == '12.00 kilometer / hour'
+
+
+@pytest.mark.parametrize('pref', ['meters', 'feet'])
+@pytest.mark.parametrize('activity_type', ['Ride', 'Run'])
+def test_zero_elapsed_time(ctx, pref, activity_type):
+    d = query.activity_dict(Athlete(pref), activity(type=activity_type, elapsed_time=0))
+    assert d['elapsed_speed'] == 'NaN'
+
+
+def test_activity_dict_links(ctx):
+    d = query.activity_dict(Athlete(), activity(id=77, external_id='garmin_push_555', workout_type=1))
+    assert d['link'] == '/activity?id=77'
+    assert d['strava_link'] == 'https://www.strava.com/activities/77'
+    assert d['garmin_link'] == 'https://connect.garmin.com/modern/activity/555'
+    assert d['workout_type'] == 'Race'
+
+
+def test_activity_without_gps(ctx):
+    d = query.activity_dict(Athlete(), activity(start_latlng=None))
+    assert d['start_latlng'] is None
+
+
+# --- search stats ----------------------------------------------------------------
+
+def stats(pref, activities):
+    athlete = Athlete(pref)
+    return query.stats_localize(athlete, query.calc_stats(athlete, activities))
+
+
+def test_stats(ctx):
+    s = stats('meters', [activity(id=1), activity(id=2)])
+    assert s['total'] == {'dist': '20.00 kilometer', 'elevation': '100 meter', 'time': '1:50:00'}
+    assert s['per_activity']['time'] == '0:55:00'
+    assert s['per_dist']['pace'] == '5:30 /km'
+    assert s['per_time']['speed'] == '10.91 kilometer / hour'
+
+
+def test_stats_in_miles(ctx):
+    assert stats('feet', [activity()])['per_dist']['pace'] == '8:51 /mi'
+
+
+def test_stats_zero_distance(ctx):
+    s = stats('meters', [activity(type='WeightTraining', distance=0.0, start_latlng=None)])
+    assert s['per_dist']['pace'] == '-'
+    assert s['per_time']['speed'] == '0.00 kilometer / hour'
+
+
+def test_stats_zero_distance_and_time(ctx):
+    s = stats('meters', [activity(distance=0.0, elapsed_time=0)])
+    assert s['per_dist']['pace'] == '-'
+    assert s['per_time']['speed'] == '-'
