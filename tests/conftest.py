@@ -205,7 +205,7 @@ def save_cached_activity(athlete_dir, d):
     """Put an activity into the local cache, as a sync would."""
     activities_dir = athlete_dir / 'activities'
     activities_dir.mkdir(parents=True, exist_ok=True)
-    (activities_dir / '{}.json'.format(d['id'])).write_text(to_model(model.Activity, d).json())
+    (activities_dir / f"{d['id']}.json").write_text(to_model(model.Activity, d).json())
 
 
 class Athlete:

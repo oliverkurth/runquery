@@ -45,7 +45,7 @@ def create_app(test_config=None):
     except OSError:
         pass
 
-    print("instance dir is {}".format(app.instance_path))
+    print(f"instance dir is {app.instance_path}")
 
     init_sessions(app)
 
@@ -67,7 +67,7 @@ def init_sessions(app):
     if os.stat(session_dir).st_uid == os.getuid():
         os.chmod(session_dir, 0o700)
     else:
-        print("warning: {} belongs to another user, sessions may fail".format(session_dir))
+        print(f"warning: {session_dir} belongs to another user, sessions may fail")
 
     app.config['SESSION_TYPE'] = 'cachelib'
     app.config['SESSION_CACHELIB'] = FileSystemCache(session_dir, mode=0o600)

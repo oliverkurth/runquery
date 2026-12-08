@@ -79,7 +79,7 @@ def authorized():
             code=code
         )
     except stravalib.exc.Fault as e:
-        print("token exchange failed: {}".format(e))
+        print(f"token exchange failed: {e}")
         return 'Login failed. <a href="/">Try again</a>', 400
 
     session['token_struct'] = token_struct
@@ -119,7 +119,7 @@ def refresh_token(client):
             refresh_token=refresh_token)
         session['token_struct'] = refresh_response
         # never log the response itself, it contains the tokens
-        print("refreshed token, expires at {}".format(refresh_response.get('expires_at')))
+        print(f"refreshed token, expires at {refresh_response.get('expires_at')}")
 
 def create_context():
     token_struct = session.get('token_struct')
@@ -190,7 +190,7 @@ def dir_is_complete(directory, force, max_age=None):
             with open(completed_file) as f:
                 last_sync = int(f.read() or 0)
                 if (int(time.time()) - last_sync) < max_age:
-                    print("{}: last refresh was less than {} seconds ago and force=False".format(directory, max_age))
+                    print(f"{directory}: last refresh was less than {max_age} seconds ago and force=False")
                     return True
     return False
 
@@ -198,10 +198,10 @@ def dir_set_complete(directory):
     completed_file = os.path.join(directory, 'COMPLETE')
     # timestamp into file
     with open(completed_file, 'w') as f:
-        f.write('{}'.format(int(time.time())))
+        f.write(f"{int(time.time())}")
 
 def refresh_activities(client, athlete, force=False, all=False):
-    print("refreshing activities, force={}, all={}".format(force, all))
+    print(f"refreshing activities, force={force}, all={all}")
 
     athlete_dir = os.path.join(current_app.instance_path, 'athletes', str(athlete.id))
     activities_dir = os.path.join(athlete_dir, 'activities')
@@ -220,10 +220,10 @@ def refresh_activities(client, athlete, force=False, all=False):
         ids = get_saved_activity_ids(athlete)
         if len(ids) > 0:
             last_id = ids[-1]
-            with open(os.path.join(activities_dir, '{}.json'.format(last_id)), 'r') as f:
+            with open(os.path.join(activities_dir, f"{last_id}.json"), 'r') as f:
                 a = json.load(f)
                 last_start_time = datetime.strptime(a['start_date'], '%Y-%m-%dT%H:%M:%S+00:00')
-                print("last start time was {} ({})".format(a['start_date'], last_start_time))
+                print(f"last start time was {a['start_date']} ({last_start_time})")
         else:
             print("no activities found, refreshing all")
 
@@ -234,10 +234,10 @@ def refresh_activities(client, athlete, force=False, all=False):
     activities = client.get_activities(after=last_start_time, limit=limit)
     count = 0
     for activity in activities:
-        with open(os.path.join(activities_dir, '{}.json'.format(activity.id)), 'w') as f:
+        with open(os.path.join(activities_dir, f"{activity.id}.json"), 'w') as f:
             f.write(activity.json())
         count = count + 1
-    print("retrieved {} activities".format(count))
+    print(f"retrieved {count} activities")
 
     dir_set_complete(activities_dir)
 
@@ -252,7 +252,7 @@ def load_activities(client, athlete, num=25, start=0):
 
     activities = []
     for id in ids:
-        with open(os.path.join(activities_dir, '{}.json'.format(id)), 'r') as f:
+        with open(os.path.join(activities_dir, f"{id}.json"), 'r') as f:
             d = json.load(f)
         activity = stravalib.model.Activity()
         activity.from_dict(d)
@@ -317,7 +317,7 @@ def refresh_streams(client, athlete, activity_id, force=False):
     for type in types:
         if not type in stream:
             continue
-        with open(os.path.join(streams_dir, '{}.json'.format(type)), 'w') as f:
+        with open(os.path.join(streams_dir, f"{type}.json"), 'w') as f:
             f.write(stream[type].json())
 
     dir_set_complete(streams_dir)
@@ -356,19 +356,19 @@ def is_ride(a):
 def _pace_str(minutes, unit):
     """ format a pace given in decimal minutes per unit as m:ss, e.g. 5.5 -> '5:30 /km' """
     total = int(round(minutes * 60))
-    return '{}:{:02d} /{}'.format(total // 60, total % 60, unit)
+    return f"{total // 60}:{total % 60:02d} /{unit}"
 
 def activity_dict(athlete, a):
     unit_mph = unithelper.UnitConverter('mile/hour')
 
     elapsed_time = unithelper.seconds(a.elapsed_time.total_seconds())
     if athlete.measurement_preference == 'feet':
-        distance = "{0:.2f}".format(unithelper.miles(a.distance))
-        gain = "{0:.0f}".format(unithelper.feet(a.total_elevation_gain))
+        distance = f"{unithelper.miles(a.distance):.2f}"
+        gain = f"{unithelper.feet(a.total_elevation_gain):.0f}"
         if is_ride(a):
             try:
-                speed = "{0:.2f}".format(unithelper.mph(a.average_speed))
-                elapsed_speed = "{0:.2f}".format(unithelper.mph(a.distance/elapsed_time))
+                speed = f"{unithelper.mph(a.average_speed):.2f}"
+                elapsed_speed = f"{unithelper.mph(a.distance/elapsed_time):.2f}"
             except ZeroDivisionError:
                 speed = 'NaN'
                 elapsed_speed = 'NaN'
@@ -380,12 +380,12 @@ def activity_dict(athlete, a):
                 speed = 'NaN'
                 elapsed_speed = 'NaN'
     else:
-        distance = "{0:.2f}".format(unithelper.kilometers(a.distance))
-        gain = "{0:.0f}".format(unithelper.meters(a.total_elevation_gain))
+        distance = f"{unithelper.kilometers(a.distance):.2f}"
+        gain = f"{unithelper.meters(a.total_elevation_gain):.0f}"
         if is_ride(a):
             try:
-                speed = "{0:.2f}".format(unithelper.kph(a.average_speed))
-                elapsed_speed = "{0:.2f}".format(unithelper.kph(a.distance/elapsed_time))
+                speed = f"{unithelper.kph(a.average_speed):.2f}"
+                elapsed_speed = f"{unithelper.kph(a.distance/elapsed_time):.2f}"
             except ZeroDivisionError:
                 speed = 'NaN'
                 elapsed_speed = 'NaN'
@@ -408,12 +408,12 @@ def activity_dict(athlete, a):
     if a.external_id:
         if a.external_id.startswith('garmin_push_'):
             garmin_id = a.external_id.split('_')[2]
-            garmin_link = 'https://connect.garmin.com/modern/activity/{}'.format(garmin_id)
+            garmin_link = f"https://connect.garmin.com/modern/activity/{garmin_id}"
 
     return {
             'id' : a.id,
             'link' : url_for('query.show_activity', id=a.id),
-            'strava_link' : 'https://www.strava.com/activities/{}'.format(a.id),
+            'strava_link' : f"https://www.strava.com/activities/{a.id}",
             'garmin_link' : garmin_link,
             'name' : a.name,
             'type' : a.type,
@@ -451,7 +451,7 @@ def load_detailed_activity(client, athlete, id):
     if not os.path.isdir(activities_dir):
         make_dirs(activities_dir)
 
-    filename = os.path.join(activities_dir, '{}.json'.format(id))
+    filename = os.path.join(activities_dir, f"{id}.json")
     if os.path.isfile(filename):
         with open(filename, 'r') as f:
             activity = stravalib.model.Activity()
@@ -547,7 +547,7 @@ def _seconds_to_timestr(seconds):
     h = int(seconds / 3600)
     m = int(seconds / 60 % 60)
     s = int(seconds % 60)
-    return '{}:{:02d}:{:02d}'.format(h, m, s)
+    return f"{h}:{m:02d}:{s:02d}"
 
 def stats_localize(athlete, stats):
 
@@ -573,14 +573,14 @@ def stats_localize(athlete, stats):
     sdict = {}
 
     sdict_total = {}
-    sdict_total['dist'] = "{0:.2f}".format(ath_units['dist'](stats['total']['dist']))
-    sdict_total['elevation'] = "{0:.0f}".format(ath_units['elevation'](stats['total']['elevation']))
+    sdict_total['dist'] = f"{ath_units['dist'](stats['total']['dist']):.2f}"
+    sdict_total['elevation'] = f"{ath_units['elevation'](stats['total']['elevation']):.0f}"
     sdict_total['time'] = _seconds_to_timestr(stats['total']['time'])
     sdict['total'] = sdict_total
 
     sdict_per_activity = {}
-    sdict_per_activity['dist'] = "{0:.2f}".format(ath_units['dist'](stats['per_activity']['dist']))
-    sdict_per_activity['elevation'] = "{0:.0f}".format(ath_units['elevation'](stats['per_activity']['elevation']))
+    sdict_per_activity['dist'] = f"{ath_units['dist'](stats['per_activity']['dist']):.2f}"
+    sdict_per_activity['elevation'] = f"{ath_units['elevation'](stats['per_activity']['elevation']):.0f}"
     sdict_per_activity['time'] = _seconds_to_timestr(stats['per_activity']['time'])
     sdict['per_activity'] = sdict_per_activity
 
@@ -588,7 +588,7 @@ def stats_localize(athlete, stats):
     if stats['per_time'] is None:
         sdict_per_time['speed'] = '-'
     else:
-        sdict_per_time['speed'] = "{0:.2f}".format(ath_units['speed'](stats['per_time']['dist']))
+        sdict_per_time['speed'] = f"{ath_units['speed'](stats['per_time']['dist']):.2f}"
     sdict['per_time'] = sdict_per_time
 
     sdict_per_dist = {}
