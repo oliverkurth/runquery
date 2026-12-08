@@ -450,6 +450,14 @@ def activity_dict(athlete, a):
             'polyline' : a.map.polyline or a.map.summary_polyline
         }
 
+@bp.route("/logout", methods=["POST"])
+def logout():
+    # an empty session is deleted from the server store, and the browser
+    # is told to drop the cookie. POST only, so other sites can't log
+    # users out (the cookie is SameSite=Lax).
+    session.clear()
+    return redirect("/", code=303)
+
 @bp.route("/login")
 def show_login():
     page = local_page(request.args.get('page'))

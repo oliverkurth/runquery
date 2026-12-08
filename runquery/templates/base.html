@@ -14,6 +14,9 @@
       <li><a href="{{item['link']}}">{{item['label']}}</a></li>
   {% endif %} 
 {% endfor %}
+{% if session.get('token_struct') %}
+  <li><form method="post" action="{{ url_for('query.logout') }}"><button type="submit">Log out</button></form></li>
+{% endif %}
 </ul>
 <div class="logos">
 <img src="static/api_logo_pwrdBy_strava_stack_light.png"/>

@@ -213,3 +213,36 @@ def test_activity_name_is_escaped(logged_in, strava):
 @pytest.mark.parametrize("url", ["/api/sync_activities?all=true", "/api/delete_athlete"])
 def test_write_endpoints_reject_get(logged_in, url):
     assert logged_in.get(url).status_code == 405
+
+
+# --- logout ----------------------------------------------------------------------
+
+def test_logout_ends_session(logged_in, instance_dir):
+    sid = logged_in.get_cookie('session').value
+    r = logged_in.post("/logout")
+    assert r.status_code == 303
+    assert r.headers['Location'] == "/"
+    assert logged_in.get_cookie('session') is None
+
+    # the stored session is gone, so the old id doesn't work either
+    stored = b"".join(p.read_bytes() for p in (instance_dir / "sessions").iterdir())
+    assert ACCESS_TOKEN.encode() not in stored
+    logged_in.set_cookie('session', sid)
+    r = logged_in.get("/settings")
+    assert r.status_code == 302
+    assert r.headers['Location'].startswith("https://www.strava.com/oauth/authorize")
+
+
+def test_logout_needs_post(logged_in):
+    assert logged_in.get("/logout").status_code == 405
+    assert logged_in.get("/settings").status_code == 200
+
+
+def test_logout_when_logged_out(client):
+    assert client.post("/logout").status_code == 303
+
+
+def test_logout_button_only_when_logged_in(client):
+    assert b'action="/logout"' not in client.get("/").data
+    log_in(client)
+    assert b'action="/logout"' in client.get("/settings").data
