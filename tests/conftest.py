@@ -69,9 +69,7 @@ def make_stream(data):
 
 
 def to_model(cls, d):
-    m = cls()
-    m.from_dict(copy.deepcopy(d))
-    return m
+    return cls.model_validate(copy.deepcopy(d))
 
 
 class FakeStrava:
@@ -122,18 +120,18 @@ class FakeClient:
 
     def get_athlete(self):
         self.strava.calls.append(("get_athlete",))
-        return to_model(model.Athlete, self.strava.athlete)
+        return to_model(model.DetailedAthlete, self.strava.athlete)
 
     def get_activities(self, after=None, limit=None):
         self.strava.calls.append(("get_activities", after, limit))
-        return [to_model(model.Activity, d) for d in self.strava.activities.values()]
+        return [to_model(model.SummaryActivity, d) for d in self.strava.activities.values()]
 
     def get_activity(self, activity_id):
         self.strava.calls.append(("get_activity", str(activity_id)))
         d = self.strava.activities.get(int(activity_id))
         if d is None:
             raise exc.ObjectNotFound("404 Not Found")
-        return to_model(model.Activity, d)
+        return to_model(model.DetailedActivity, d)
 
     def get_activity_photos(self, activity_id, size=None, only_instagram=False):
         self.strava.calls.append(("get_activity_photos", str(activity_id), size))
@@ -205,7 +203,7 @@ def save_cached_activity(athlete_dir, d):
     """Put an activity into the local cache, as a sync would."""
     activities_dir = athlete_dir / "activities"
     activities_dir.mkdir(parents=True, exist_ok=True)
-    (activities_dir / f"{d['id']}.json").write_text(to_model(model.Activity, d).json())
+    (activities_dir / f"{d['id']}.json").write_text(to_model(model.SummaryActivity, d).model_dump_json())
 
 
 class Athlete:

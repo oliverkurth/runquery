@@ -6,7 +6,7 @@ from stravalib import model
 
 
 def activity(**overrides):
-    return to_model(model.Activity, make_activity(**overrides))
+    return to_model(model.DetailedActivity, make_activity(**overrides))
 
 
 @pytest.fixture

@@ -3,7 +3,7 @@
 import stravalib
 from stravalib.client import Client
 from stravalib.exc import AccessUnauthorized, ObjectNotFound
-from stravalib import unithelper, unit_registry
+from stravalib import unit_helper
 from flask import (
     Blueprint, flash, g, redirect, render_template, request, session, url_for, current_app
 )
@@ -14,6 +14,7 @@ from datetime import datetime
 import time
 import shutil
 import calendar
+import datetime as dt
 import math
 from bisect import bisect_left
 import re
@@ -24,6 +25,10 @@ import hmac
 CLIENT_ID="3724"
 # we want an exception if unset
 CLIENT_SECRET=os.environ['STRAVA_CLIENT_SECRET']
+
+# this app refreshes tokens itself (see refresh_token()), so stravalib's
+# automatic refresh isn't used: don't let it warn about that on every request
+os.environ.setdefault('SILENCE_TOKEN_WARNINGS', "true")
 
 bp = Blueprint("query", __name__)
 
@@ -141,7 +146,7 @@ def create_context():
         athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
         make_dirs(athlete_dir)
         with open(os.path.join(athlete_dir, "athlete.json"), "w") as f:
-            f.write(athlete.json())
+            f.write(athlete.model_dump_json())
         session['athlete_id'] = athlete.id
 
     return client, athlete
@@ -162,9 +167,7 @@ def load_cached_athlete(athlete_id):
             d = json.load(f)
     except (OSError, ValueError):
         return None
-    athlete = stravalib.model.Athlete()
-    athlete.from_dict(d)
-    return athlete
+    return stravalib.model.DetailedAthlete.model_validate(d)
 
 def delete_athlete(athlete):
     athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
@@ -235,7 +238,7 @@ def refresh_activities(client, athlete, force=False, all=False):
     count = 0
     for activity in activities:
         with open(os.path.join(activities_dir, f"{activity.id}.json"), "w") as f:
-            f.write(activity.json())
+            f.write(activity.model_dump_json())
         count = count + 1
     print(f"retrieved {count} activities")
 
@@ -254,10 +257,7 @@ def load_activities(client, athlete, num=25, start=0):
     for id in ids:
         with open(os.path.join(activities_dir, f"{id}.json"), "r") as f:
             d = json.load(f)
-        activity = stravalib.model.Activity()
-        activity.from_dict(d)
-        activity.id = id
-        activities.append(activity)
+        activities.append(stravalib.model.SummaryActivity.model_validate(d))
 
     return activities
 
@@ -275,7 +275,7 @@ def refresh_photos(client, athlete, activity_id, force=False, size=None):
     photos = client.get_activity_photos(activity_id, size=size)
     for photo in photos:
         with open(os.path.join(photos_dir, f"{photo.unique_id}.json"), "w") as f:
-            f.write(photo.json())
+            f.write(photo.model_dump_json())
 
     dir_set_complete(photos_dir)
 
@@ -295,9 +295,7 @@ def load_photos(client, athlete, activity_id, size=None):
                 print(e)
                 continue
 
-        photo = stravalib.model.ActivityPhoto()
-        photo.from_dict(d)
-        photos.append(photo)
+        photos.append(stravalib.model.ActivityPhoto.model_validate(d))
 
     return photos
 
@@ -318,7 +316,7 @@ def refresh_streams(client, athlete, activity_id, force=False):
         if not type in stream:
             continue
         with open(os.path.join(streams_dir, f"{type}.json"), "w") as f:
-            f.write(stream[type].json())
+            f.write(stream[type].model_dump_json())
 
     dir_set_complete(streams_dir)
 
@@ -336,9 +334,7 @@ def load_streams(client, athlete, activity_id):
         try:
             with open(fname, "r") as f:
                 d = json.load(f)
-            stream = stravalib.model.Stream()
-            stream.from_dict(d)
-            streams[stream_type] = stream
+            streams[stream_type] = stravalib.model.Stream.model_validate(d)
         except json.decoder.JSONDecodeError as e:
             print(f"could not load json file {fname}")
             print(e)
@@ -350,8 +346,31 @@ def load_streams(client, athlete, activity_id):
 # sport_type; their type is Ride.
 RIDE_TYPES = {"Ride", "VirtualRide", "EBikeRide", "Handcycle", "Velomobile"}
 
+def activity_type(a):
+    """ the activity type as a plain string, e.g. "Run" """
+    return a.type.root if a.type is not None else ""
+
 def is_ride(a):
-    return str(a.type) in RIDE_TYPES
+    return activity_type(a) in RIDE_TYPES
+
+# stravalib gives distances, speeds and durations as plain numbers in
+# meters, meters/second and seconds; turn them into pint quantities to
+# convert and compute with them. Strava leaves some of them out for
+# activities without GPS, count those as 0.
+def distance_of(a):
+    return unit_helper.meters(a.distance or 0.0)
+
+def gain_of(a):
+    return unit_helper.meters(a.total_elevation_gain or 0.0)
+
+def elapsed_of(a):
+    return unit_helper.seconds(int(a.elapsed_time or 0))
+
+def speed_of(a):
+    return unit_helper.meters_per_second(a.average_speed or 0.0)
+
+def _duration_str(seconds):
+    return str(dt.timedelta(seconds=int(seconds or 0)))
 
 def _pace_str(minutes, unit):
     """ format a pace given in decimal minutes per unit as m:ss, e.g. 5.5 -> '5:30 /km' """
@@ -359,40 +378,41 @@ def _pace_str(minutes, unit):
     return f"{total // 60}:{total % 60:02d} /{unit}"
 
 def activity_dict(athlete, a):
-    unit_mph = unithelper.UnitConverter("mile/hour")
+    unit_mph = unit_helper.UnitConverter("mile/hour")
 
-    elapsed_time = unithelper.seconds(a.elapsed_time.total_seconds())
+    distance_m = distance_of(a)
+    elapsed_time = elapsed_of(a)
     if athlete.measurement_preference == "feet":
-        distance = f"{unithelper.miles(a.distance):.2f}"
-        gain = f"{unithelper.feet(a.total_elevation_gain):.0f}"
+        distance = f"{unit_helper.miles(distance_m):.2f}"
+        gain = f"{unit_helper.feet(gain_of(a)):.0f}"
         if is_ride(a):
             try:
-                speed = f"{unithelper.mph(a.average_speed):.2f}"
-                elapsed_speed = f"{unithelper.mph(a.distance/elapsed_time):.2f}"
+                speed = f"{unit_helper.mph(speed_of(a)):.2f}"
+                elapsed_speed = f"{unit_helper.mph(distance_m/elapsed_time):.2f}"
             except ZeroDivisionError:
                 speed = "NaN"
                 elapsed_speed = "NaN"
         else:
             try:
-                speed = _pace_str(60/unit_mph(a.average_speed).num, "mi")
-                elapsed_speed = _pace_str(60/unit_mph(a.distance/elapsed_time).num, "mi")
+                speed = _pace_str(60/unit_mph(speed_of(a)).magnitude, "mi")
+                elapsed_speed = _pace_str(60/unit_mph(distance_m/elapsed_time).magnitude, "mi")
             except ZeroDivisionError:
                 speed = "NaN"
                 elapsed_speed = "NaN"
     else:
-        distance = f"{unithelper.kilometers(a.distance):.2f}"
-        gain = f"{unithelper.meters(a.total_elevation_gain):.0f}"
+        distance = f"{unit_helper.kilometers(distance_m):.2f}"
+        gain = f"{unit_helper.meters(gain_of(a)):.0f}"
         if is_ride(a):
             try:
-                speed = f"{unithelper.kph(a.average_speed):.2f}"
-                elapsed_speed = f"{unithelper.kph(a.distance/elapsed_time):.2f}"
+                speed = f"{unit_helper.kph(speed_of(a)):.2f}"
+                elapsed_speed = f"{unit_helper.kph(distance_m/elapsed_time):.2f}"
             except ZeroDivisionError:
                 speed = "NaN"
                 elapsed_speed = "NaN"
         else:
             try:
-                speed = _pace_str(60/unithelper.kph(a.average_speed).num, "km")
-                elapsed_speed = _pace_str(60/unithelper.kph(a.distance/elapsed_time).num, "km")
+                speed = _pace_str(60/unit_helper.kph(speed_of(a)).magnitude, "km")
+                elapsed_speed = _pace_str(60/unit_helper.kph(distance_m/elapsed_time).magnitude, "km")
             except ZeroDivisionError:
                 speed = "NaN"
                 elapsed_speed = "NaN"
@@ -401,7 +421,7 @@ def activity_dict(athlete, a):
     weekday = calendar.day_name[a.start_date_local.weekday()]
 
     workout_type = ""
-    if a.type == "Run":
+    if activity_type(a) == "Run":
         workout_type = ["", "Race", "Long Run", "Workout"][int(a.workout_type or 0)]
 
     garmin_link = ""
@@ -416,14 +436,14 @@ def activity_dict(athlete, a):
             'strava_link' : f"https://www.strava.com/activities/{a.id}",
             'garmin_link' : garmin_link,
             'name' : a.name,
-            'type' : a.type,
+            'type' : activity_type(a),
             'workout_type' : workout_type,
             'date' : date,
             'weekday' : weekday,
             'distance' : distance,
             'gain' : gain,
-            'elapsed_time' : str(a.elapsed_time),
-            'moving_time' : str(a.moving_time),
+            'elapsed_time' : _duration_str(a.elapsed_time),
+            'moving_time' : _duration_str(a.moving_time),
             'speed' : speed,
             'elapsed_speed' : elapsed_speed,
             'start_latlng' : [a.start_latlng.lat, a.start_latlng.lon] if a.start_latlng else None,
@@ -454,13 +474,11 @@ def load_detailed_activity(client, athlete, id):
     filename = os.path.join(activities_dir, f"{id}.json")
     if os.path.isfile(filename):
         with open(filename, "r") as f:
-            activity = stravalib.model.Activity()
-            activity.from_dict(json.load(f))
+            activity = stravalib.model.DetailedActivity.model_validate(json.load(f))
     else:
         activity = client.get_activity(id)
         with open(filename, "w") as f:
-            f.write(activity.json())
-    activity.id = id
+            f.write(activity.model_dump_json())
 
     return activity
 
@@ -493,16 +511,16 @@ def calc_stats(athlete, activities):
 
     if athlete.measurement_preference != "feet":
         units_used = {
-            #'dist': unithelper.kilometers, # km results in 0 per_dist stats, reason unknown
-            'dist': unithelper.meters,
-            'time' : unithelper.seconds,
-            'elevation': unithelper.meters
+            #'dist': unit_helper.kilometers, # km results in 0 per_dist stats, reason unknown
+            'dist': unit_helper.meters,
+            'time' : unit_helper.seconds,
+            'elevation': unit_helper.meters
         }
     else:
         units_used = {
-            'dist': unithelper.miles,
-            'time' : unithelper.seconds,
-            'elevation' : unithelper.feet
+            'dist': unit_helper.miles,
+            'time' : unit_helper.seconds,
+            'elevation' : unit_helper.feet
         }
 
     count = len(activities)
@@ -514,9 +532,9 @@ def calc_stats(athlete, activities):
 
     stats_total = stats['total']
     for a in activities:
-        stats_total['dist'] += a.distance
-        stats_total['time'] += unithelper.seconds(float(a.elapsed_time.total_seconds()))
-        stats_total['elevation'] += a.total_elevation_gain
+        stats_total['dist'] += distance_of(a)
+        stats_total['time'] += elapsed_of(a)
+        stats_total['elevation'] += gain_of(a)
 
     stats_count = stats['per_activity']
     for m in metrics:
@@ -524,14 +542,14 @@ def calc_stats(athlete, activities):
 
     # speed and pace are undefined when the matched activities have no
     # time or no distance at all, e.g. only strength workouts
-    if float(stats_total['time']) > 0:
+    if stats_total['time'].magnitude > 0:
         stats_time = stats['per_time']
         for m in metrics:
             stats_time[m] = stats_total[m] / stats_total['time']
     else:
         stats['per_time'] = None
 
-    if float(stats_total['dist']) > 0:
+    if stats_total['dist'].magnitude > 0:
         stats_dist = stats['per_dist']
         for m in metrics:
             stats_dist[m] = stats_total[m] / stats_total['dist']
@@ -543,7 +561,7 @@ def calc_stats(athlete, activities):
     return stats
 
 def _seconds_to_timestr(seconds):
-    seconds = int(seconds)
+    seconds = int(unit_helper.seconds(seconds).magnitude)
     h = int(seconds / 3600)
     m = int(seconds / 60 % 60)
     s = int(seconds % 60)
@@ -553,20 +571,20 @@ def stats_localize(athlete, stats):
 
     if athlete.measurement_preference != "feet":
         ath_units = {
-            'dist': unithelper.kilometers,
-            'time' : unithelper.seconds,
-            'elevation': unithelper.meters,
-            'speed': unithelper.kph,
-            'pace': unithelper.UnitConverter("min/km"),
+            'dist': unit_helper.kilometers,
+            'time' : unit_helper.seconds,
+            'elevation': unit_helper.meters,
+            'speed': unit_helper.kph,
+            'pace': unit_helper.UnitConverter("min/km"),
             'pace_unit': "km"
         }
     else:
         ath_units = {
-            'dist': unithelper.miles,
-            'time' : unithelper.seconds,
-            'elevation' : unithelper.feet,
-            'speed': unithelper.UnitConverter("mile/hour"), # unithelper.mph,
-            'pace': unithelper.UnitConverter("min/mile"),
+            'dist': unit_helper.miles,
+            'time' : unit_helper.seconds,
+            'elevation' : unit_helper.feet,
+            'speed': unit_helper.UnitConverter("mile/hour"), # unit_helper.mph,
+            'pace': unit_helper.UnitConverter("min/mile"),
             'pace_unit': "mi"
         }
 
@@ -595,7 +613,7 @@ def stats_localize(athlete, stats):
     if stats['per_dist'] is None:
         sdict_per_dist['pace'] = "-"
     else:
-        sdict_per_dist['pace'] = _pace_str(ath_units['pace'](stats['per_dist']['time']).num, ath_units['pace_unit'])
+        sdict_per_dist['pace'] = _pace_str(ath_units['pace'](stats['per_dist']['time']).magnitude, ath_units['pace_unit'])
     sdict['per_dist'] = sdict_per_dist
 
     return sdict
@@ -651,11 +669,11 @@ def api_set_search():
             date_after = datetime.strptime(filter.get('date_after'), "%Y-%m-%d")
 
         if athlete.measurement_preference == "feet":
-            dist_unit = unithelper.miles
-            gain_unit = unithelper.feet
+            dist_unit = unit_helper.miles
+            gain_unit = unit_helper.feet
         else:
-            dist_unit = unithelper.kilometers
-            gain_unit = unithelper.meters
+            dist_unit = unit_helper.kilometers
+            gain_unit = unit_helper.meters
 
         min_dist = dist_unit(float(filter.get('min_dist') or 0))
         max_dist = dist_unit(float(filter.get('max_dist') or 0))
@@ -684,7 +702,7 @@ def api_set_search():
             if have_type:
                 is_type = False
                 for t in ["run", "ride", "hike", "walk"]:
-                    a_type = "ride" if is_ride(a) else str(a.type).lower()
+                    a_type = "ride" if is_ride(a) else activity_type(a).lower()
                     if a_type == t and filter.get('type_' + t):
                         is_type = True
                         break
@@ -699,20 +717,20 @@ def api_set_search():
                 if a.start_date_local < date_after:
                     continue
 
-            if float(min_dist) > 0:
-                if a.distance < min_dist:
+            if min_dist.magnitude > 0:
+                if distance_of(a) < min_dist:
                     continue
 
-            if float(max_dist) > 0:
-                if a.distance > max_dist:
+            if max_dist.magnitude > 0:
+                if distance_of(a) > max_dist:
                     continue
 
-            if float(min_gain) > 0:
-                if a.total_elevation_gain < min_gain:
+            if min_gain.magnitude > 0:
+                if gain_of(a) < min_gain:
                     continue
 
-            if float(max_gain) > 0:
-                if a.total_elevation_gain > max_gain:
+            if max_gain.magnitude > 0:
+                if gain_of(a) > max_gain:
                     continue
 
             if bounds != None:

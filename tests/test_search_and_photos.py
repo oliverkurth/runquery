@@ -157,9 +157,9 @@ def test_get_photos_only_for_own_activities(logged_in, strava):
 def test_load_photos_skips_corrupt_files(app, athlete_dir):
     photos_dir = athlete_dir / "activities" / "31" / "photos" / "0"
     photos_dir.mkdir(parents=True)
-    (photos_dir / "a.json").write_text(to_model(model.ActivityPhoto, make_photo(unique_id="good-1")).json())
+    (photos_dir / "a.json").write_text(to_model(model.ActivityPhoto, make_photo(unique_id="good-1")).model_dump_json())
     (photos_dir / "b.json").write_text("{broken")
-    (photos_dir / "c.json").write_text(to_model(model.ActivityPhoto, make_photo(unique_id="good-2")).json())
+    (photos_dir / "c.json").write_text(to_model(model.ActivityPhoto, make_photo(unique_id="good-2")).model_dump_json())
 
     class A:
         id = athlete_dir.name
