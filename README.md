@@ -32,7 +32,7 @@ URL that Strava sends people back to after logging in is built from them.
 | `FLASK_SECRET_KEY` | `app.env` | generated | Signs the session cookies |
 | `SESSION_COOKIE_SECURE` | `app.env` | `false` | Set to `true` once the site is served over HTTPS |
 | `PROXY_COUNT` | `app.env` | `1` | Reverse proxies in front of the app; `0` if none |
-| `SYNC_BATCH_SIZE` | `app.env` | `100` | Activities a new user gets first, and each "Load more" fetches |
+| `SYNC_BATCH_SIZE` | `app.env` | `200` | Activities a new user gets first, and each "Load more" fetches |
 
 With `SESSION_COOKIE_SECURE=true`, browsers never send the session cookie
 over plain HTTP. Leave it unset for plain HTTP, or logins won't stick.
@@ -57,9 +57,9 @@ Sessions, including the Strava tokens, are stored on the server in
 `sessions/` in the data directory. The browser only gets a cookie with a
 random session id.
 
-After logging in, a new user gets only their newest activities, 100 by
+After logging in, a new user gets only their newest activities, 200 by
 default. The search and settings pages show how many are loaded, with
-buttons to load the next 100 or all of them. Users can change that number
+buttons to load the next 200 or all of them. Users can change that number
 in their settings; `SYNC_BATCH_SIZE` sets the default.
 
 New activities are looked for when a user searches, at most once an hour.

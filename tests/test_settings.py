@@ -20,7 +20,7 @@ def test_settings_page(logged_in):
     html = r.data.decode()
     assert 'src="static/sync.js"' in html
     assert "sync_widget('sync_status', '/settings', null)" in html
-    assert "id='batch_size' value='100'" in html
+    assert "id='batch_size' value='200'" in html
     assert f"isIntRange(value, 1, {query.MAX_SYNC_COUNT})" in html
 
 
@@ -72,9 +72,9 @@ def test_newer_with_nothing_fetched_uses_the_batch_size(logged_in, strava, athle
 def test_broken_settings_file_means_defaults(logged_in, athlete_dir):
     athlete_dir.mkdir(parents=True, exist_ok=True)
     (athlete_dir / "settings.json").write_text("{not json")
-    assert status(logged_in)['batch_size'] == 100
+    assert status(logged_in)['batch_size'] == 200
     (athlete_dir / "settings.json").write_text('{"batch_size": "lots"}')
-    assert status(logged_in)['batch_size'] == 100
+    assert status(logged_in)['batch_size'] == 200
 
 
 def test_saving_keeps_the_other_settings(logged_in, athlete_dir):
@@ -87,4 +87,4 @@ def test_saving_keeps_the_other_settings(logged_in, athlete_dir):
 def test_delete_athlete_removes_settings(logged_in, athlete_dir):
     set_batch_size(logged_in, 25)
     logged_in.post("/api/delete_athlete", json={})
-    assert status(logged_in)['batch_size'] == 100
+    assert status(logged_in)['batch_size'] == 200

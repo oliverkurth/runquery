@@ -1,6 +1,7 @@
 """Starting, stopping and watching fetches: /api/sync, /api/sync_cancel
 and /api/sync_status."""
 
+from datetime import timedelta
 import json
 import time
 
@@ -10,6 +11,11 @@ from conftest import run_jobs
 from runquery import jobs, query, ratelimit
 from test_sync import START, add_activities, saved_ids
 from test_search_and_photos import search
+
+
+def day(n):
+    """the date of the activity added n days after START"""
+    return (START + timedelta(days=n)).strftime("%Y-%m-%d")
 
 
 def status(client):
@@ -52,24 +58,25 @@ def test_invalid_request_queues_nothing(logged_in, athlete_dir):
 
 
 def test_load_more_and_load_all(logged_in, strava, athlete_dir):
-    add_activities(strava, 250)
+    add_activities(strava, 500)
     search(logged_in)
     s = status(logged_in)
-    assert (s['count'], s['reached_end'], s['job']) == (100, False, None)
-    assert s['batch_size'] == 100
-    assert s['newest'] == "2026-09-07" and s['oldest'] == "2026-05-31"
+    assert (s['count'], s['reached_end'], s['job']) == (200, False, None)
+    assert s['batch_size'] == 200
+    assert s['newest'] == day(499) and s['oldest'] == day(300)
 
-    r = post_sync(logged_in, {'kind': "older", 'count': 100})
+    r = post_sync(logged_in, {'kind': "older", 'count': 200})
     assert r.status_code == 200
-    assert json.loads(r.data)['job'] == {'kind': "older", 'count': 100, 'done': 0, 'error': None}
+    assert json.loads(r.data)['job'] == {'kind': "older", 'count': 200, 'done': 0, 'error': None}
     run_jobs(logged_in.application)
     s = status(logged_in)
-    assert (s['count'], s['reached_end'], s['job']) == (200, False, None)
+    assert (s['count'], s['reached_end'], s['job']) == (400, False, None)
+    assert s['oldest'] == day(100)
 
     post_sync(logged_in, {'kind': "older"})
     run_jobs(logged_in.application)
     s = status(logged_in)
-    assert (s['count'], s['reached_end']) == (250, True)
+    assert (s['count'], s['reached_end']) == (500, True)
     assert s['oldest'] == START.strftime("%Y-%m-%d")
 
 
@@ -86,7 +93,7 @@ def test_newer_with_nothing_fetched_is_the_first_batch(logged_in, strava, athlet
     add_activities(strava, 250)
     post_sync(logged_in, {'kind': "newer"})
     assert status(logged_in)['job']['kind'] == "older"
-    assert status(logged_in)['job']['count'] == 100
+    assert status(logged_in)['job']['count'] == 200
 
 
 def test_cancel(logged_in, strava, athlete_dir):
@@ -136,7 +143,7 @@ def test_status_tells_no_secrets(logged_in, strava):
 def test_status_of_a_new_athlete(logged_in):
     s = status(logged_in)
     assert s == {'count': 0, 'newest': None, 'oldest': None, 'reached_end': False,
-                 'job': None, 'paused_until': None, 'batch_size': 100}
+                 'job': None, 'paused_until': None, 'batch_size': 200}
 
 
 def test_search_doesnt_repeat_a_failed_fetch(logged_in, strava, athlete_dir):
@@ -189,10 +196,10 @@ def test_search_page_starts_the_first_batch(logged_in, strava, athlete_dir):
     add_activities(strava, 250)
     r = logged_in.get("/search")
     assert r.status_code == 200
-    assert status(logged_in)['job'] == {'kind': "older", 'count': 100, 'done': 0, 'error': None}
+    assert status(logged_in)['job'] == {'kind': "older", 'count': 200, 'done': 0, 'error': None}
     assert strava.calls_of("get_activities") == []       # in the background
     run_jobs(logged_in.application)
-    assert status(logged_in)['count'] == 100
+    assert status(logged_in)['count'] == 200
 
 
 def test_search_page_has_the_sync_status(logged_in, strava):

@@ -37,7 +37,7 @@ def create_app(test_config=None):
 
     # how many activities a batch fetches: the first sync of a new user,
     # and each "load more"
-    app.config['SYNC_BATCH_SIZE'] = int(os.environ.get('SYNC_BATCH_SIZE', "100"))
+    app.config['SYNC_BATCH_SIZE'] = int(os.environ.get('SYNC_BATCH_SIZE', "200"))
     if app.config['SYNC_BATCH_SIZE'] < 1:
         raise ValueError("SYNC_BATCH_SIZE must be at least 1")
 

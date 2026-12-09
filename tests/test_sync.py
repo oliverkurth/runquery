@@ -258,12 +258,12 @@ def test_resync_starts_from_the_newest(strava, fc, adir):
 # --- in the app ---------------------------------------------------------------------
 
 def test_first_search_fetches_one_batch(logged_in, strava, athlete_dir):
-    add_activities(strava, 150)
+    add_activities(strava, 250)
     r = logged_in.post("/api/set_search", json={})
     assert r.status_code == 200
     assert json.loads(r.data)['syncing'] is True
     run_jobs(logged_in.application)
-    assert saved_ids(athlete_dir) == list(range(51, 151))
+    assert saved_ids(athlete_dir) == list(range(51, 251))
 
 
 def test_batch_size_from_environment(monkeypatch, instance_dir, strava):
@@ -281,7 +281,7 @@ def test_batch_size_from_environment(monkeypatch, instance_dir, strava):
 
 
 def test_default_batch_size(app):
-    assert app.config['SYNC_BATCH_SIZE'] == 100
+    assert app.config['SYNC_BATCH_SIZE'] == 200
 
 
 @pytest.mark.parametrize("value", ["0", "-5", "many"])
