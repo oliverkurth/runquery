@@ -70,9 +70,11 @@ def save_state(athlete_dir, state):
 
 
 def state_from_cache(athlete_dir):
-    """ the state of a cache that has no sync.json yet: older versions
-        fetched all activities in one go, and wrote the COMPLETE marker
-        with a timestamp once that had finished """
+    """ the state of a cache that has no sync.json yet. Older versions
+        fetched the activities in one go, and wrote the COMPLETE marker with
+        a timestamp once that had finished; but with DEBUG_MODE that stopped
+        after 200, so the marker doesn't say that all of them are here.
+        A "load more" finds out, with one request. """
     state = empty_state()
     adir = activities_dir(athlete_dir)
     for fname in glob.glob(os.path.join(adir, "*.json")):
@@ -85,7 +87,6 @@ def state_from_cache(athlete_dir):
     try:
         with open(os.path.join(adir, LEGACY_COMPLETE), "r") as f:
             state['checked'] = int(f.read() or 0)
-        state['reached_end'] = True
     except (OSError, ValueError):
         pass
     return state

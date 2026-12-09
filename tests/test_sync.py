@@ -203,12 +203,25 @@ def test_state_from_an_old_complete_cache(adir):
     assert s['newest'] == int((START + timedelta(days=2)).timestamp())
     assert s['oldest'] == int(START.timestamp())
     assert s['oldest_ids'] == [1]
-    assert s['reached_end'] is True
+    # old versions also wrote the marker after stopping at 200 (DEBUG_MODE)
+    assert s['reached_end'] is False
     assert s['checked'] == 1234567
 
     sync.save_state(str(adir), s)
     assert not (adir / "activities" / "COMPLETE").exists()
     assert state(adir) == s
+
+
+def test_old_capped_cache_can_load_more(strava, fc, adir):
+    # an old DEBUG_MODE sync: the newest 200 of 300, and the marker
+    add_activities(strava, 300)
+    for i in range(101, 301):
+        when = START + timedelta(days=i - 1)
+        save_cached_activity(adir, make_activity(id=i, start_date=when.strftime("%Y-%m-%dT%H:%M:%SZ")))
+    (adir / "activities" / "COMPLETE").write_text(str(int(time.time())))
+    assert sync.fetch_older(fc, str(adir), 200) == 100
+    assert saved_ids(adir) == list(range(1, 301))
+    assert state(adir)['reached_end'] is True
 
 
 def test_state_from_an_old_cut_off_cache(strava, fc, adir):
