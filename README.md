@@ -102,3 +102,9 @@ secrets or network access:
 
 The tests of the page scripts in `tests/js` need Node.js (on Debian, the
 `nodejs` package). Without it, they are skipped.
+
+## License
+
+Apache License 2.0, see `LICENSE`. The libraries in `runquery/static/vendor/`
+keep their own licenses (Leaflet: BSD-2-Clause; Leaflet.encoded, Masonry and
+imagesLoaded: MIT); `VERSIONS` there lists them with their sources.
