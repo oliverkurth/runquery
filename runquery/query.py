@@ -816,10 +816,24 @@ def api_delete_athlete():
     except (NoToken, AccessUnauthorized):
         return json.dumps({'error' : "unauthorized"}), 401
 
-# When user zoomed out of the map too far and into one
-# of the parallel worlds longitudes may be out of range
-def normalizeValue(value, norm):
-   return (value + norm) % (norm * 2) - norm
+def map_area(mapbounds):
+    """The map's bounds as (south, north, west, width) in degrees.
+
+    Leaflet gives longitudes past ±180 when the view crosses the 180°
+    meridian or shows the world more than once, so the area is kept as its
+    west edge and its width eastward, not as two longitudes to compare.
+    """
+    south = mapbounds['_southWest']['lat']
+    north = mapbounds['_northEast']['lat']
+    west = mapbounds['_southWest']['lng']
+    east = mapbounds['_northEast']['lng']
+    return (south, north, west, east - west)
+
+
+def in_map_area(area, lat, lng):
+    south, north, west, width = area
+    # a width of 360 or more covers every longitude
+    return south <= lat <= north and (lng - west) % 360 <= width
 
 @bp.route("/api/set_search", methods=["POST"])
 def api_set_search():
@@ -861,11 +875,7 @@ def api_set_search():
 
         bounds = None
         if filter.get('within_bounds'):
-            bounds = filter.get('mapbounds')
-            bounds = [ normalizeValue(bounds['_southWest']['lat'], 90),
-                       normalizeValue(bounds['_southWest']['lng'], 180),
-                       normalizeValue(bounds['_northEast']['lat'], 90),
-                       normalizeValue(bounds['_northEast']['lng'], 180)]
+            bounds = map_area(filter.get('mapbounds'))
 
         matched = []
         for a in activities:
@@ -914,10 +924,7 @@ def api_set_search():
 
             if bounds != None:
                 if a.start_latlng is not None:
-                    lat = a.start_latlng.lat
-                    lng = a.start_latlng.lon
-                    if lat < bounds[0] or lng < bounds[1] or \
-                       lat > bounds[2] or lng > bounds[3] :
+                    if not in_map_area(bounds, a.start_latlng.lat, a.start_latlng.lon):
                         continue
                 else:
                     # some activities have no GPS, like indoor runs

@@ -74,6 +74,47 @@ def test_search_within_bounds_skips_activities_without_gps(logged_in, mixed):
     assert len(result['results']) == 5
 
 
+def leaflet_bounds(south, west, north, east):
+    return {'_southWest': {'lat': south, 'lng': west}, '_northEast': {'lat': north, 'lng': east}}
+
+
+@pytest.mark.parametrize("bounds, lat, lng, inside", [
+    # an ordinary view
+    ((46, 7, 48, 9), 47, 8, True),
+    ((46, 7, 48, 9), 47, 10, False),
+    ((46, 7, 48, 9), 49, 8, False),
+    # crossing the 180° meridian eastward: Leaflet gives east > 180
+    ((-20, 170, -10, 190), -15, 179, True),
+    ((-20, 170, -10, 190), -15, -179, True),
+    ((-20, 170, -10, 190), -15, 160, False),
+    ((-20, 170, -10, 190), -15, -160, False),
+    # crossing it westward: west < -180
+    ((-20, -190, -10, -170), -15, 175, True),
+    ((-20, -190, -10, -170), -15, -175, True),
+    ((-20, -190, -10, -170), -15, 0, False),
+    # a view of the map scrolled a full turn away
+    ((46, 367, 48, 369), 47, 8, True),
+    # the whole world, and more than one copy of it
+    ((-90, -180, 90, 180), 47, 8, True),
+    ((-90, -180, 90, 180), 47, 180, True),
+    ((-85, -400, 85, 400), 47, -179, True),
+    # latitudes at and past the poles
+    ((80, 0, 90, 20), 89.5, 10, True),
+    ((-95, 0, -80, 20), -89.5, 10, True),
+])
+def test_in_map_area(bounds, lat, lng, inside):
+    area = query.map_area(leaflet_bounds(*bounds))
+    assert query.in_map_area(area, lat, lng) is inside
+
+
+def test_search_within_bounds_across_the_180_meridian(logged_in, strava):
+    strava.add_activity(id=1, name="Fiji", start_latlng=[-17.8, 178.4])
+    strava.add_activity(id=2, name="Samoa", start_latlng=[-13.8, -171.8])
+    strava.add_activity(id=3, name="Zurich", start_latlng=[47.4, 8.5])
+    bounds = leaflet_bounds(-25, 170, -5, 190)
+    assert names(search(logged_in, within_bounds=True, mapbounds=bounds)) == ["Fiji", "Samoa"]
+
+
 def test_search_no_match_has_empty_stats(logged_in, mixed):
     result = search(logged_in, title_words="nothing-matches")
     assert result == {'results': [], 'stats': {}, 'syncing': False}
