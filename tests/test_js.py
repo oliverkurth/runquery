@@ -19,12 +19,16 @@ def test_js(script):
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-def test_settings_page_script(logged_in, tmp_path):
-    html = logged_in.get("/settings").data.decode()
+@pytest.mark.parametrize("url, runner, function", [
+    ("/settings", "settings_page.js", "function save_batch_size()"),
+    ("/search", "search_page.js", "function display_tracks(data)"),
+])
+def test_page_script(logged_in, tmp_path, url, runner, function):
+    html = logged_in.get(url).data.decode()
     # the page's own script: the first inline one
     script = re.search(r"<script>\n(.*?)</script>", html, re.S).group(1)
-    assert "function save_batch_size()" in script
+    assert function in script
     (tmp_path / "page.js").write_text(script)
-    runner = pathlib.Path(__file__).parent / "js" / "settings_page.js"
+    runner = pathlib.Path(__file__).parent / "js" / runner
     r = subprocess.run(["node", str(runner), str(tmp_path / "page.js")], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr

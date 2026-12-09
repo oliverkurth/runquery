@@ -59,17 +59,25 @@ function display_stats(stats) {
     document.getElementById('stats_pace').innerHTML = stats.per_dist.pace;
 }
 
+// the bounds of the start points, or null if no activity has one
+// (indoor activities have none)
 function getBounds(activities) {
-    var sw = L.latLng(activities[0].start_latlng);
-    var ne = L.latLng(activities[0].start_latlng);
+    var sw = null;
+    var ne = null;
     for (let a of activities) {
         if (a.start_latlng == null)
             continue;
+        if (sw == null) {
+            sw = L.latLng(a.start_latlng);
+            ne = L.latLng(a.start_latlng);
+        }
         if (a.start_latlng[0] < sw.lat) { sw.lat = a.start_latlng[0]; }
         if (a.start_latlng[1] < sw.lng) { sw.lng = a.start_latlng[1]; }
         if (a.start_latlng[0] > ne.lat) { ne.lat = a.start_latlng[0]; }
         if (a.start_latlng[1] > ne.lng) { ne.lng = a.start_latlng[1]; }
     }
+    if (sw == null)
+        return null;
     return L.latLngBounds(sw, ne);
 }
 
@@ -99,7 +107,9 @@ function display_markers(data) {
     starts_layer.addTo(map); // make it visible by default
 
     bounds = getBounds(data);
-    map.fitBounds(bounds);
+    if (bounds != null) {
+        map.fitBounds(bounds);
+    }
 }
 
 var lines = [];
@@ -112,6 +122,9 @@ function display_tracks(data) {
     lines = [];
 
     for (let a of data) {
+        // indoor activities have no track
+        if (!a.polyline)
+            continue;
         var coordinates = L.Polyline.fromEncoded(a.polyline).getLatLngs();
 
         var line = L.polyline(
