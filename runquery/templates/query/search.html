@@ -165,10 +165,18 @@ function display_photos_cb(status, photos, cbdata)
     photos_layer.addTo(map); // make it visible by default
 }
 
+var research_timer = null;
+
 function set_search_cb(status, ret, data) {
     if (status == 200) {
 	result = ret.results;
         document.getElementById('status').innerHTML = 'found ' + result.length + ' results';
+        if (ret.syncing) {
+            // activities are being fetched in the background: search again soon
+            document.getElementById('status').innerHTML += ', loading activities from Strava...';
+            clearTimeout(research_timer);
+            research_timer = setTimeout(set_search, 3000);
+        }
         table = document.getElementById('activities');
         for (let a of result) {
             a['anchor'] = "<a href='" + escape_html(a.link) + "'>" + escape_html(a.name) + "</a>";
@@ -184,7 +192,8 @@ function set_search_cb(status, ret, data) {
         for (let a of result) {
             csv_activities += a.id.toString() + ',';
         }
-        if (document.getElementById('load_photos').checked) {
+        // photos cost strava requests: not for each search while fetching
+        if (!ret.syncing && document.getElementById('load_photos').checked) {
             document.getElementById('status_photos').innerHTML = 'loading photos...';
             async_request('/api/get_photos?get_latlng=true&size=2048&id=' + csv_activities, display_photos_cb, null);
         }

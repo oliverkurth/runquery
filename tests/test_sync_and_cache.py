@@ -5,42 +5,45 @@ import time
 import pytest
 
 import runquery
-from conftest import ATHLETE_ID, log_in, save_cached_activity, make_activity
-from runquery import query
+from conftest import ATHLETE_ID, log_in, run_jobs, save_cached_activity, make_activity
+from runquery import jobs, query
+from test_search_and_photos import search
 
 
 # --- sync and delete endpoints -------------------------------------------------
 
-@pytest.mark.parametrize("body, expect_all", [
-    ({'all': True}, True),
-    ({'all': False}, False),
-    ({}, False),
-    ({'all': "true"}, False),   # only a JSON true means "all"
+@pytest.mark.parametrize("body, expect_kind", [
+    ({'all': True}, "resync"),
+    ({'all': False}, "newer"),
+    ({}, "newer"),
+    ({'all': "true"}, "newer"),   # only a JSON true means "all"
 ])
-def test_sync_activities_all_flag(logged_in, monkeypatch, body, expect_all):
-    seen = []
-    monkeypatch.setattr(query, "refresh_activities",
-                        lambda client, athlete, force=False, all=False: seen.append((force, all)))
+def test_sync_activities_queues_a_job(logged_in, strava, athlete_dir, body, expect_kind):
+    strava.add_activity(id=11)
+    search(logged_in)                  # the first batch
     r = logged_in.post("/api/sync_activities", json=body)
     assert r.status_code == 200
-    assert seen == [(True, expect_all)]
+    assert jobs.load_job(str(athlete_dir))['kind'] == expect_kind
+    assert strava.calls_of("get_activities")[1:] == []    # nothing fetched yet
 
 
-def test_sync_activities_without_json_body(logged_in, monkeypatch):
-    seen = []
-    monkeypatch.setattr(query, "refresh_activities",
-                        lambda client, athlete, force=False, all=False: seen.append(all))
+def test_sync_activities_without_json_body(logged_in, strava, athlete_dir):
+    search(logged_in)
     assert logged_in.post("/api/sync_activities", data="junk").status_code == 200
-    assert seen == [False]
+    assert jobs.load_job(str(athlete_dir))['kind'] == "newer"
 
 
 def test_sync_stores_activities(logged_in, strava, athlete_dir):
     strava.add_activity(id=11)
     strava.add_activity(id=12, name="Evening Ride", type="Ride")
     assert logged_in.post("/api/sync_activities", json={'all': True}).status_code == 200
+    run_jobs(logged_in.application)
     stored = sorted(p.name for p in (athlete_dir / "activities").glob("*.json"))
     assert stored == ["11.json", "12.json"]
     assert (athlete_dir / "sync.json").exists()
+    # done: the job and the token kept for it are gone
+    assert not (athlete_dir / "job.json").exists()
+    assert not (athlete_dir / "token.json").exists()
 
 
 def test_api_requires_login(client):
@@ -69,6 +72,7 @@ def test_full_refresh_clears_detailed_cache(logged_in, strava, athlete_dir):
     logged_in.get("/activity?id=21")
     assert (athlete_dir / "activities" / "detailed" / "21.json").exists()
     logged_in.post("/api/sync_activities", json={'all': True})
+    run_jobs(logged_in.application)
     assert not (athlete_dir / "activities" / "detailed").exists()
 
 
@@ -76,6 +80,7 @@ def test_recent_refresh_keeps_detailed_cache(logged_in, strava, athlete_dir):
     strava.add_activity(id=21)
     logged_in.get("/activity?id=21")
     logged_in.post("/api/sync_activities", json={'all': False})
+    run_jobs(logged_in.application)
     assert (athlete_dir / "activities" / "detailed" / "21.json").exists()
 
 
@@ -150,6 +155,7 @@ def test_debug_mode_limits_sync(monkeypatch, instance_dir, strava):
     client = runquery.create_app().test_client()
     log_in(client)
     client.post("/api/sync_activities", json={'all': True})
+    run_jobs(client.application)
     assert strava.calls_of("get_activities")[-1][3] == 200
 
 

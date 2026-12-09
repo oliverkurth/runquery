@@ -20,7 +20,7 @@ for _name in ("DEBUG_MODE", "SESSION_COOKIE_SECURE", "SERVER_NAME"):
     os.environ.pop(_name, None)
 
 import runquery  # noqa: E402
-from runquery import query  # noqa: E402
+from runquery import jobs, query  # noqa: E402
 from stravalib import exc, model  # noqa: E402
 from stravalib.client import Client as RealClient  # noqa: E402
 
@@ -161,6 +161,16 @@ class FakeClient:
         self.strava.calls.append(("get_activity_streams", str(activity_id)))
         streams = self.strava.streams.get(int(activity_id), {})
         return {t: to_model(model.Stream, s) for t, s in streams.items()}
+
+
+@pytest.fixture(autouse=True)
+def no_worker_thread(monkeypatch):
+    """Tests run the queued jobs themselves, with run_jobs()."""
+    monkeypatch.setattr(jobs, "start_worker", lambda worker: None)
+
+
+def run_jobs(app):
+    query.make_worker(app.instance_path).run_all()
 
 
 @pytest.fixture

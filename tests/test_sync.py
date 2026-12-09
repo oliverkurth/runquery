@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import runquery
-from conftest import FakeClient, log_in, make_activity, save_cached_activity
+from conftest import FakeClient, log_in, run_jobs, make_activity, save_cached_activity
 from runquery import sync
 from stravalib import exc
 
@@ -248,6 +248,8 @@ def test_first_search_fetches_one_batch(logged_in, strava, athlete_dir):
     add_activities(strava, 150)
     r = logged_in.post("/api/set_search", json={})
     assert r.status_code == 200
+    assert json.loads(r.data)['syncing'] is True
+    run_jobs(logged_in.application)
     assert saved_ids(athlete_dir) == list(range(51, 151))
 
 
@@ -261,6 +263,7 @@ def test_batch_size_from_environment(monkeypatch, instance_dir, strava):
     log_in(client)
     add_activities(strava, 40)
     client.post("/api/set_search", json={})
+    run_jobs(app)
     assert len(saved_ids(instance_dir / "athletes" / "4242")) == 25
 
 

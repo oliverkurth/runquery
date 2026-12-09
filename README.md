@@ -28,6 +28,12 @@ Leave it unset for plain HTTP, or logins won't stick.
 A new user's first search fetches only their newest activities, 100 by
 default. Set `SYNC_BATCH_SIZE` to change that number.
 
+Activities are fetched in the background, by a worker thread in the app.
+Under uwsgi this needs `--enable-threads`. When the app runs in several
+processes, only one of them runs the worker. While a fetch is queued or
+running, the athlete's Strava token is also kept in `token.json` in the
+athlete's directory in the instance directory, readable only by the app.
+
 ## For development
 
 `Dockerfile.flask` sets `DEBUG_MODE=TRUE`, which limits "Refresh all

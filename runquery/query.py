@@ -21,7 +21,7 @@ import re
 import secrets
 import hmac
 
-from . import sync
+from . import jobs, sync
 
 
 CLIENT_ID="3724"
@@ -128,18 +128,62 @@ def refresh_token(client):
         # never log the response itself, it contains the tokens
         print(f"refreshed token, expires at {refresh_response.get('expires_at')}")
 
+def athlete_path(athlete_id):
+    return jobs.athlete_dir(current_app.instance_path, athlete_id)
+
+def renew_token(refresh_token):
+    """ a new access token, for the background worker """
+    return Client().refresh_access_token(
+        client_id=CLIENT_ID,
+        client_secret=CLIENT_SECRET,
+        refresh_token=refresh_token)
+
+def share_token():
+    """ while a background job runs, the session and the worker both use
+        the athlete's token, and renewing it may make the older refresh
+        token invalid: take the worker's if it is newer, and give the
+        worker ours after renewing it. Returns what to call after
+        refresh_token(). """
+    athlete_id = session.get('athlete_id')
+    if athlete_id is None:
+        return lambda: None
+    adir = athlete_path(athlete_id)
+    if jobs.load_token(adir) is None:
+        return lambda: None
+    with jobs.athlete_lock(current_app.instance_path, athlete_id):
+        stored = jobs.load_token(adir)
+        if stored is None:
+            return lambda: None
+        if stored['expires_at'] > session['token_struct'].get('expires_at', 0):
+            session['token_struct'] = stored
+        if not jobs.is_active(jobs.load_job(adir)):
+            # left by a job that renewed it: the session has it now
+            jobs.delete_token(adir)
+            return lambda: None
+
+    expires_at = session['token_struct']['expires_at']
+    def after_refresh():
+        if session['token_struct']['expires_at'] == expires_at:
+            return
+        with jobs.athlete_lock(current_app.instance_path, athlete_id):
+            if jobs.load_token(adir) is not None:
+                jobs.save_token(adir, session['token_struct'])
+    return after_refresh
+
 def create_context():
     token_struct = session.get('token_struct')
     if token_struct == None:
         raise NoToken
 
     try:
-        access_token=token_struct['access_token']
+        token_struct['access_token']
     except KeyError:
         raise NoToken
 
-    client = Client(access_token=access_token)
+    after_refresh = share_token()
+    client = Client(access_token=session['token_struct']['access_token'])
     refresh_token(client)
+    after_refresh()
 
     athlete = load_cached_athlete(session.get('athlete_id'))
     if athlete is None:
@@ -172,9 +216,11 @@ def load_cached_athlete(athlete_id):
     return stravalib.model.DetailedAthlete.model_validate(d)
 
 def delete_athlete(athlete):
-    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
-    if os.path.isdir(athlete_dir):
-        shutil.rmtree(athlete_dir)
+    athlete_dir = athlete_path(athlete.id)
+    # not while the worker is in the middle of a step for this athlete
+    with jobs.athlete_lock(current_app.instance_path, athlete.id):
+        if os.path.isdir(athlete_dir):
+            shutil.rmtree(athlete_dir)
 
 def get_saved_activity_ids(athlete):
     athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
@@ -205,16 +251,40 @@ def dir_set_complete(directory):
     with open(completed_file, "w") as f:
         f.write(f"{int(time.time())}")
 
-def refresh_activities(client, athlete, force=False, all=False):
-    print(f"refreshing activities, force={force}, all={all}")
-    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
-    if all:
-        count = None
-        if current_app.config.get('DEBUG_MODE'):
-            count = 200
-        sync.resync(client, athlete_dir, count=count)
-    else:
-        sync.refresh(client, athlete_dir, current_app.config['SYNC_BATCH_SIZE'], force=force)
+def queue_job(athlete, kind, count=None, replace=False):
+    return jobs.enqueue(current_app.instance_path, athlete.id, kind,
+                        session['token_struct'], count=count, replace=replace)
+
+def queue_refresh(athlete, force=False):
+    """ queue what a search needs: the first batch for a new athlete, or
+        new activities. Returns the athlete's job, or None. """
+    job = jobs.load_job(athlete_path(athlete.id))
+    if jobs.is_active(job):
+        return job
+    needed = sync.refresh_needed(athlete_path(athlete.id),
+                                 current_app.config['SYNC_BATCH_SIZE'], force=force)
+    if needed is None:
+        return None
+    kind, count = needed
+    return queue_job(athlete, kind, count=count)
+
+def queue_resync(athlete):
+    count = None
+    if current_app.config.get('DEBUG_MODE'):
+        count = 200
+    return queue_job(athlete, "resync", count=count, replace=True)
+
+def make_worker(instance_path):
+    # Client is looked up when called, so tests can replace it
+    return jobs.Worker(instance_path,
+                       make_client=lambda access_token: Client(access_token=access_token),
+                       renew_token=renew_token)
+
+@bp.before_app_request
+def start_worker():
+    # started by the first request, so under uwsgi it runs in a worker
+    # process, not in the master that forks them
+    jobs.start_worker(make_worker(current_app.instance_path))
 
 def load_activities(client, athlete, num=25, start=0):
     athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
@@ -427,6 +497,9 @@ def logout():
     # an empty session is deleted from the server store, and the browser
     # is told to drop the cookie. POST only, so other sites can't log
     # users out (the cookie is SameSite=Lax).
+    # A background job stops too, and the token kept for it is deleted.
+    if session.get('athlete_id') is not None:
+        jobs.cancel(current_app.instance_path, session['athlete_id'])
     session.clear()
     return redirect("/", code=303)
 
@@ -603,7 +676,10 @@ def api_sync_activities():
     sync_all = (request.get_json(silent=True) or {}).get("all") is True
     try:
         client, athlete = create_context()
-        refresh_activities(client, athlete, force=True, all=sync_all)
+        if sync_all:
+            queue_resync(athlete)
+        else:
+            queue_refresh(athlete, force=True)
         return json.dumps({'success':"ok"})
     except (NoToken, AccessUnauthorized):
         return json.dumps({'error' : "unauthorized"}), 401
@@ -627,7 +703,7 @@ def api_set_search():
     filter = request.get_json(force=True)
     try:
         client, athlete = create_context()
-        refresh_activities(client, athlete)
+        job = queue_refresh(athlete)
         activities = load_activities(client, athlete, num=None)
 
         title_words = (filter.get('title_words') or "").strip().split()
@@ -740,7 +816,9 @@ def api_set_search():
                 print(m)
                 print(e)
  
-        return(json.dumps({'results' : results, 'stats' : stats_localized }))
+        # while a job runs, the page searches again when it is done
+        return(json.dumps({'results' : results, 'stats' : stats_localized,
+                           'syncing' : jobs.is_active(job)}))
     except (NoToken, AccessUnauthorized):
         return json.dumps({'error' : "unauthorized"}), 401
 

@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from conftest import make_photo, make_stream, save_cached_activity, make_activity, to_model
+from conftest import run_jobs, make_photo, make_stream, save_cached_activity, make_activity, to_model
 from runquery import query
 from stravalib import model
 
@@ -15,7 +15,12 @@ from stravalib import model
 def search(client, **filters):
     r = client.post("/api/set_search", json=filters)
     assert r.status_code == 200
-    return json.loads(r.data)
+    result = json.loads(r.data)
+    if result['syncing']:
+        # as the page does: search again when the activities are fetched
+        run_jobs(client.application)
+        return search(client, **filters)
+    return result
 
 
 def names(result):
@@ -71,7 +76,7 @@ def test_search_within_bounds_skips_activities_without_gps(logged_in, mixed):
 
 def test_search_no_match_has_empty_stats(logged_in, mixed):
     result = search(logged_in, title_words="nothing-matches")
-    assert result == {'results': [], 'stats': {}}
+    assert result == {'results': [], 'stats': {}, 'syncing': False}
 
 
 # --- photo locations ---------------------------------------------------------------

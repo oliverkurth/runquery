@@ -14,6 +14,7 @@ ENTRYPOINT ["./entrypoint.sh"]
 CMD [ "uwsgi", "--socket", "0.0.0.0:3031", \
                "--uid", "uwsgi", \
                "--plugins", "python", \
+               "--enable-threads", \
                "--protocol", "uwsgi", \
                "--wsgi", "runquery:app" ]
 

@@ -8,7 +8,7 @@
 <script>
 function sync_cb(status, result, data){
     if (status == 200) {
-        document.getElementById(data).innerHTML = 'Done.';
+        document.getElementById(data).innerHTML = (data == 'delete_athlete_status') ? 'Done.' : 'Started in the background.';
     } else if (status == 401) {
         window.location.href = '/login?page=/settings';
     } else {

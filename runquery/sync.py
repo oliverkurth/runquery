@@ -162,6 +162,9 @@ def fetch_newer(client, athlete_dir):
         Returns how many of them weren't there before. """
     state = load_state(athlete_dir)
     if state['newest'] is None:
+        if not state['reached_end']:
+            # nothing fetched yet: that's fetch_older()'s job, in batches
+            return 0
         # the athlete had no activities: anything there now is new
         save_state(athlete_dir, empty_state())
         return fetch_older(client, athlete_dir, count=None)
@@ -187,23 +190,39 @@ def fetch_newer(client, athlete_dir):
     return saved
 
 
-def refresh(client, athlete_dir, batch_size, force=False, max_age=3600):
-    """ what a search does: fetch the first batch if nothing has been
-        fetched yet, otherwise look for new activities, at most every
-        `max_age` seconds unless forced """
+def refresh_needed(athlete_dir, batch_size, force=False, max_age=3600):
+    """ what a search should fetch: the first batch if nothing has been
+        fetched yet, otherwise new activities, at most every `max_age`
+        seconds unless forced. Returns (kind, count) or None. """
     state = load_state(athlete_dir)
     if state['newest'] is None and not state['reached_end']:
-        return fetch_older(client, athlete_dir, count=batch_size)
+        return ("older", batch_size)
     if force or time.time() - state['checked'] >= max_age:
-        return fetch_newer(client, athlete_dir)
-    print(f"{athlete_dir}: last refresh was less than {max_age} seconds ago")
-    return 0
+        return ("newer", None)
+    return None
+
+
+def refresh(client, athlete_dir, batch_size, force=False, max_age=3600):
+    """ fetch what refresh_needed() says, right away """
+    needed = refresh_needed(athlete_dir, batch_size, force=force, max_age=max_age)
+    if needed is None:
+        print(f"{athlete_dir}: last refresh was less than {max_age} seconds ago")
+        return 0
+    kind, count = needed
+    if kind == "older":
+        return fetch_older(client, athlete_dir, count=count)
+    return fetch_newer(client, athlete_dir)
+
+
+def reset(athlete_dir):
+    """ forget what was fetched, so the list is fetched again from the
+        newest activity, to pick up changes made on strava. The cached
+        details are dropped too, they are fetched again when viewed. """
+    save_state(athlete_dir, empty_state())
+    shutil.rmtree(os.path.join(activities_dir(athlete_dir), "detailed"), ignore_errors=True)
 
 
 def resync(client, athlete_dir, count=None):
-    """ fetch the activity list again from the newest one, to pick up
-        changes made on strava. The cached details are dropped too, they
-        are fetched again when viewed. """
-    save_state(athlete_dir, empty_state())
-    shutil.rmtree(os.path.join(activities_dir(athlete_dir), "detailed"), ignore_errors=True)
+    """ reset(), and fetch `count` activities, or all of them """
+    reset(athlete_dir)
     return fetch_older(client, athlete_dir, count=count)
