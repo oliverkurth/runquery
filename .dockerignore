@@ -1,0 +1,11 @@
+# Only what the app and its tests need goes into the build context.
+*
+!runquery/
+!tests/
+!pytest.ini
+!requirements.txt
+!requirements-dev.txt
+!docker-entrypoint.sh
+
+**/__pycache__
+**/*.pyc

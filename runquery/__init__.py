@@ -2,6 +2,7 @@ import os
 from flask import Flask
 from flask_session import Session
 from cachelib.file import FileSystemCache
+from werkzeug.middleware.proxy_fix import ProxyFix
 from . import query
 
 def create_app(test_config=None):
@@ -23,6 +24,16 @@ def create_app(test_config=None):
 
     if 'SERVER_NAME' in os.environ:
         app.config['SERVER_NAME'] = os.environ['SERVER_NAME']
+
+    # behind a reverse proxy, take the client's address, scheme and host
+    # from the X-Forwarded headers the proxies set: the URL Strava sends
+    # users back to after login is built from them
+    proxy_count = int(os.environ.get('PROXY_COUNT', "0"))
+    if proxy_count < 0:
+        raise ValueError("PROXY_COUNT must be 0 or more")
+    if proxy_count > 0:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxy_count, x_proto=proxy_count,
+                                x_host=proxy_count, x_port=proxy_count, x_prefix=proxy_count)
 
     # how many activities a batch fetches: the first sync of a new user,
     # and each "load more"
@@ -52,10 +63,10 @@ def create_app(test_config=None):
 
     app.register_blueprint(query.bp)
 
-    # a simple page that says hello
-    @app.route("/hello")
-    def hello():
-        return "Hello, World!"
+    # for the container's health check
+    @app.route("/healthz")
+    def healthz():
+        return "ok"
 
     return app
 

@@ -1,0 +1,36 @@
+# runquery. See README.md.
+#
+# Settings go into app.env (copy app.env.example); STRAVA_CLIENT_SECRET is
+# required.
+
+services:
+  runquery:
+    build: .
+    image: runquery:local
+    restart: unless-stopped
+    env_file: app.env
+    ports:
+      # Default: only a reverse proxy on the host talks to the app.
+      # RUNQUERY_BIND=0.0.0.0 opens it to the network.
+      - "${RUNQUERY_BIND:-127.0.0.1}:${RUNQUERY_PORT:-8282}:8080"
+    volumes:
+      # sessions, the activities fetched from Strava, the generated secret key
+      - runquery-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 256m
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  runquery-data:

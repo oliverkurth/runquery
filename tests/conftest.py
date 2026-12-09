@@ -17,7 +17,7 @@ import requests
 os.environ['FLASK_SECRET_KEY'] = "test-secret-key"
 os.environ['STRAVA_CLIENT_SECRET'] = "test-client-secret"
 os.environ['INSTANCE_DIR'] = tempfile.mkdtemp(prefix="runquery-test-")
-for _name in ("SESSION_COOKIE_SECURE", "SERVER_NAME", "SYNC_BATCH_SIZE"):
+for _name in ("SESSION_COOKIE_SECURE", "SERVER_NAME", "SYNC_BATCH_SIZE", "PROXY_COUNT"):
     os.environ.pop(_name, None)
 
 import runquery  # noqa: E402
