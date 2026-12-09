@@ -116,6 +116,11 @@ def save_activity(athlete_dir, activity):
         f.write(activity.model_dump_json())
 
 
+def overlap(state):
+    """ how many activities fetch_older() asks for again, beyond its count """
+    return len(state['oldest_ids']) if state['oldest'] is not None else 0
+
+
 def fetch_older(client, athlete_dir, count=None):
     """ fetch up to `count` activities older than the oldest one fetched so
         far, or all of them if count is None. With nothing fetched yet, this

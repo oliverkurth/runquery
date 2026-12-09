@@ -21,7 +21,7 @@ import re
 import secrets
 import hmac
 
-from . import jobs, sync
+from . import jobs, ratelimit, sync
 
 
 CLIENT_ID="3724"
@@ -128,6 +128,14 @@ def refresh_token(client):
         # never log the response itself, it contains the tokens
         print(f"refreshed token, expires at {refresh_response.get('expires_at')}")
 
+def strava_client(instance_path, access_token):
+    """ a client for the Strava API. It reports the rate limit usage to
+        the app's budget, instead of stravalib's default limiter, which
+        sleeps in the middle of a request when a limit is reached.
+        (Client is looked up when called, so tests can replace it.) """
+    return Client(access_token=access_token,
+                  rate_limiter=ratelimit.Budget(instance_path).record)
+
 def athlete_path(athlete_id):
     return jobs.athlete_dir(current_app.instance_path, athlete_id)
 
@@ -181,7 +189,7 @@ def create_context():
         raise NoToken
 
     after_refresh = share_token()
-    client = Client(access_token=session['token_struct']['access_token'])
+    client = strava_client(current_app.instance_path, session['token_struct']['access_token'])
     refresh_token(client)
     after_refresh()
 
@@ -275,9 +283,8 @@ def queue_resync(athlete):
     return queue_job(athlete, "resync", count=count, replace=True)
 
 def make_worker(instance_path):
-    # Client is looked up when called, so tests can replace it
     return jobs.Worker(instance_path,
-                       make_client=lambda access_token: Client(access_token=access_token),
+                       make_client=lambda access_token: strava_client(instance_path, access_token),
                        renew_token=renew_token)
 
 @bp.before_app_request

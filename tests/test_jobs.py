@@ -105,11 +105,14 @@ def test_all_runs_in_pages(setup, strava1):
     assert setup.worker.run_once()
     assert setup.job()['done'] == 200
     assert setup.worker.run_once()
-    assert setup.job()['done'] == 400
+    # 199 new ones, and the oldest of the first page again
+    assert setup.job()['done'] == 399
     assert setup.worker.run_once()
     assert setup.job() is None
     assert saved_ids(Path(setup.adir())) == list(range(1, 451))
-    assert [c[3] for c in strava1.calls_of("get_activities")] == [200, 201, 201]
+    # one request for each page
+    assert [c[3] for c in strava1.calls_of("get_activities")] == [200, 200, 200]
+    assert strava1.requests == 3
     assert jobs.load_token(setup.adir()) is None
     assert setup.worker.run_once() is False
 
@@ -120,6 +123,7 @@ def test_count_is_split_into_pages(setup, strava1):
     setup.worker.run_all()
     assert len(saved_ids(Path(setup.adir()))) == 250
     assert [c[3] for c in strava1.calls_of("get_activities")] == [200, 51]
+    assert strava1.requests == 2
 
 
 def test_jobs_take_turns(setup, strava1):

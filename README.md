@@ -30,9 +30,16 @@ default. Set `SYNC_BATCH_SIZE` to change that number.
 
 Activities are fetched in the background, by a worker thread in the app.
 Under uwsgi this needs `--enable-threads`. When the app runs in several
-processes, only one of them runs the worker. While a fetch is queued or
-running, the athlete's Strava token is also kept in `token.json` in the
-athlete's directory in the instance directory, readable only by the app.
+processes, only one of them runs the worker.
+
+The worker keeps within Strava's rate limits, which count for the whole
+app. When 70% of the 15-minute limit or 80% of the daily limit is used,
+it pauses until the limit resets, and leaves the rest for people using
+the app.
+
+While a fetch is queued or running, the athlete's Strava token is also
+kept in `token.json` in the athlete's directory in the instance
+directory, readable only by the app.
 
 ## For development
 

@@ -20,7 +20,8 @@ the older refresh token invalid, so if the worker has renewed it, it is
 kept until the athlete's session has taken it over.
 
 One worker thread runs the jobs, a page of activities at a time, taking
-turns between athletes. A lock file makes sure only one process runs it,
+turns between athletes, and pausing when its share of Strava's rate
+limits is used up (see ratelimit.py). A lock file makes sure only one process runs it,
 when the app runs in several processes.
 
 The job and token of an athlete are only changed while holding the
@@ -36,9 +37,9 @@ import threading
 import time
 import traceback
 
-from stravalib.exc import AccessUnauthorized
+from stravalib.exc import AccessUnauthorized, Fault
 
-from . import sync
+from . import ratelimit, sync
 
 
 # most activities Strava lists in one request
@@ -173,9 +174,11 @@ def run_step(client, adir, job):
         sync.reset(adir)
     job['started'] = True
 
-    count = PAGE_SIZE
+    # one request: a page holds the activities asked for again, too
+    count = max(1, PAGE_SIZE - sync.overlap(sync.load_state(adir)))
     if job['count'] is not None:
-        count = min(PAGE_SIZE, job['count'] - job['done'])
+        count = min(count, job['count'] - job['done'])
+
     saved = sync.fetch_older(client, adir, count)
     job['done'] += saved
 
@@ -201,12 +204,15 @@ class Worker:
     """ runs the queued jobs. make_client(access_token) returns a Strava
         client, renew_token(refresh_token) a new token. """
 
-    def __init__(self, instance_path, make_client, renew_token, idle_wait=5, lock_wait=30):
+    def __init__(self, instance_path, make_client, renew_token, budget=None,
+                 idle_wait=5, lock_wait=30):
         self.instance_path = instance_path
         self.make_client = make_client
         self.renew_token = renew_token
+        self.budget = budget or ratelimit.Budget(instance_path)
         self.idle_wait = idle_wait
         self.lock_wait = lock_wait
+        self.paused = False
 
     def pending(self):
         """ the athletes with a job to run, longest waiting first """
@@ -225,11 +231,25 @@ class Worker:
         return [athlete_id for _, athlete_id in sorted(found)]
 
     def run_once(self):
-        """ one step of every pending job; returns whether there were any """
+        """ one step of every pending job; returns whether there are more
+            to run right away: False when there are none, or when the
+            worker has to pause for the rate limits """
         ids = self.pending()
         for athlete_id in ids:
+            if not self.may_go_on():
+                return False
             self.step(athlete_id)
-        return bool(ids)
+        return bool(ids) and self.may_go_on()
+
+    def may_go_on(self):
+        wait = self.budget.wait()
+        if wait > 0:
+            if not self.paused:
+                print(f"sync worker pausing for the rate limits, {int(wait)} seconds")
+            self.paused = True
+            return False
+        self.paused = False
+        return True
 
     def run_all(self):
         """ run until no job is left (for tests and scripts) """
@@ -248,6 +268,16 @@ class Worker:
                 finished = run_step(self.make_client(token['access_token']), adir, job)
             except AccessUnauthorized:
                 self.fail(adir, job, "unauthorized")
+                return
+            except Fault as e:
+                if e.response is None or e.response.status_code != 429:
+                    traceback.print_exc()
+                    self.fail(adir, job, str(e))
+                    return
+                # too many requests: the job goes on when the limit resets
+                wait = self.budget.exceeded()
+                print(f"rate limit exceeded, pausing for {int(wait)} seconds")
+                save_job(adir, job)
                 return
             except Exception as e:
                 traceback.print_exc()

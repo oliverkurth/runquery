@@ -10,6 +10,7 @@ import urllib.parse
 from datetime import datetime
 
 import pytest
+import requests
 
 # runquery reads these at import time and creates a module-level app.
 # Use test values, and keep that app's instance directory out of the tree.
@@ -90,6 +91,12 @@ class FakeStrava:
         self.calls = []
         # when set, listing activities fails after this many were returned
         self.fail_after = None
+        # rate limit usage reported with each response: (15 min, day)
+        self.usage = (1, 1)
+        self.limits = (100, 1000)
+        # when set, requests are answered with 429 Too Many Requests
+        self.too_many = False
+        self.requests = 0
 
     def add_activity(self, **overrides):
         d = make_activity(**overrides)
@@ -103,9 +110,24 @@ class FakeStrava:
 class FakeClient:
     """Stands in for stravalib.client.Client inside runquery.query."""
 
-    def __init__(self, strava, access_token=None):
+    def __init__(self, strava, access_token=None, rate_limiter=None):
         self.strava = strava
         self.access_token = access_token
+        self.rate_limiter = rate_limiter
+
+    def _request(self):
+        """One request to the API: report the usage, maybe refuse it."""
+        self.strava.requests += 1
+        headers = {
+            'X-ReadRateLimit-Usage': f"{self.strava.usage[0]},{self.strava.usage[1]}",
+            'X-ReadRateLimit-Limit': f"{self.strava.limits[0]},{self.strava.limits[1]}",
+        }
+        if self.rate_limiter is not None:
+            self.rate_limiter(headers, "GET")
+        if self.strava.too_many:
+            response = requests.Response()
+            response.status_code = 429
+            raise exc.Fault("429 Client Error: Too Many Requests", response=response)
 
     def _token(self):
         return {'access_token': ACCESS_TOKEN, 'refresh_token': REFRESH_TOKEN,
@@ -142,12 +164,17 @@ class FakeClient:
         if limit:
             found = found[:limit]
         for n, (_, d) in enumerate(found):
+            if n % 200 == 0:
+                self._request()        # a page
             if self.strava.fail_after is not None and n >= self.strava.fail_after:
                 raise exc.Fault("simulated failure")
             yield to_model(model.SummaryActivity, d)
+        if len(found) % 200 == 0 and (not limit or len(found) < limit):
+            self._request()            # the empty or short last page
 
     def get_activity(self, activity_id):
         self.strava.calls.append(("get_activity", str(activity_id)))
+        self._request()
         d = self.strava.activities.get(int(activity_id))
         if d is None:
             raise exc.ObjectNotFound("404 Not Found")
@@ -155,12 +182,22 @@ class FakeClient:
 
     def get_activity_photos(self, activity_id, size=None, only_instagram=False):
         self.strava.calls.append(("get_activity_photos", str(activity_id), size))
+        self._request()
         return [to_model(model.ActivityPhoto, p) for p in self.strava.photos.get(int(activity_id), [])]
 
     def get_activity_streams(self, activity_id, types=None, **kwargs):
         self.strava.calls.append(("get_activity_streams", str(activity_id)))
+        self._request()
         streams = self.strava.streams.get(int(activity_id), {})
         return {t: to_model(model.Stream, s) for t, s in streams.items()}
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Tests never talk to Strava, not even by mistake."""
+    def refuse(*args, **kwargs):
+        raise RuntimeError("a test tried to make a real HTTP request")
+    monkeypatch.setattr(requests.Session, "request", refuse)
 
 
 @pytest.fixture(autouse=True)
@@ -176,7 +213,8 @@ def run_jobs(app):
 @pytest.fixture
 def strava(monkeypatch):
     fake = FakeStrava()
-    monkeypatch.setattr(query, "Client", lambda access_token=None: FakeClient(fake, access_token))
+    monkeypatch.setattr(query, "Client",
+                        lambda access_token=None, rate_limiter=None: FakeClient(fake, access_token, rate_limiter))
     return fake
 
 
