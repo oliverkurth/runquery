@@ -61,6 +61,9 @@ python3 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
+The tests of the page scripts in `tests/js` need Node.js (on Debian, the
+`nodejs` package). Without it, they are skipped.
+
 ## For production
 
 `docker build -t runquery .`

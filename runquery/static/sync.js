@@ -9,9 +9,9 @@
 function sync_widget(element_id, login_page, on_done) {
     var widget = {};
     var timer = null;
-    // a fetch running when the page opens is followed, too
+    // whether the last status had a fetch running: a fetch that is running
+    // when the page opens is followed, too
     var was_running = false;
-    var first = true;
 
     function element() {
         return document.getElementById(element_id);
@@ -92,10 +92,6 @@ function sync_widget(element_id, login_page, on_done) {
         }
         render(s);
         var running = s.job && !s.job.error;
-        if (first && running) {
-            was_running = true;
-        }
-        first = false;
         if (was_running && !running && on_done) {
             on_done();
         }
