@@ -73,7 +73,7 @@ def athlete_lock(instance_path, athlete_id):
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
-def _write_json(fname, data, mode=0o644):
+def write_json(fname, data, mode=0o644):
     """ write a new file and rename it, so readers never see half of it """
     tmp = f"{fname}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
@@ -83,7 +83,7 @@ def _write_json(fname, data, mode=0o644):
     os.replace(tmp, fname)
 
 
-def _read_json(fname):
+def read_json(fname):
     try:
         with open(fname, "r") as f:
             return json.load(f)
@@ -101,13 +101,13 @@ def _remove(fname):
 # --- token ---------------------------------------------------------------------
 
 def load_token(adir):
-    return _read_json(os.path.join(adir, TOKEN_FILE))
+    return read_json(os.path.join(adir, TOKEN_FILE))
 
 
 def save_token(adir, token):
     os.makedirs(adir, exist_ok=True)
     keep = {k: token[k] for k in ('access_token', 'refresh_token', 'expires_at')}
-    _write_json(os.path.join(adir, TOKEN_FILE), keep, mode=0o600)
+    write_json(os.path.join(adir, TOKEN_FILE), keep, mode=0o600)
 
 
 def delete_token(adir):
@@ -117,12 +117,12 @@ def delete_token(adir):
 # --- jobs ----------------------------------------------------------------------
 
 def load_job(adir):
-    return _read_json(os.path.join(adir, JOB_FILE))
+    return read_json(os.path.join(adir, JOB_FILE))
 
 
 def save_job(adir, job):
     os.makedirs(adir, exist_ok=True)
-    _write_json(os.path.join(adir, JOB_FILE), job)
+    write_json(os.path.join(adir, JOB_FILE), job)
 
 
 def is_active(job):

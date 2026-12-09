@@ -5,50 +5,77 @@
 
 {% block content %}
 <script src="static/functions.js" type="text/javascript"></script>
+<script src="static/sync.js" type="text/javascript"></script>
 <script>
-function sync_cb(status, result, data){
-    if (status == 200) {
-        document.getElementById(data).innerHTML = (data == 'delete_athlete_status') ? 'Done.' : 'Started in the background.';
-    } else if (status == 401) {
+function show_result(element_id, status, text) {
+    if (status == 401) {
         window.location.href = '/login?page=/settings';
+    } else if (status == 200) {
+        document.getElementById(element_id).innerHTML = escape_html(text);
     } else {
-        document.getElementById(data).innerHTML = 'Error ' + status;
+        document.getElementById(element_id).innerHTML = escape_html('Error ' + status);
     }
 }
 
-function sync_activities(sync_all){
-    async_post_json('/api/sync', {'kind': sync_all ? 'resync' : 'newer'}, sync_cb, sync_all ? 'sync_all_status' : 'sync_recent_status');
+function save_batch_size() {
+    var value = document.getElementById('batch_size').value.trim();
+    if (!isIntRange(value, 1, {{ max_batch_size }}) || value == '') {
+        show_result('batch_size_status', 200, 'Please enter a number from 1 to {{ max_batch_size }}.');
+        return;
+    }
+    async_post_json('/api/settings', {'batch_size': parseInt(value, 10)}, function(status, result) {
+        show_result('batch_size_status', status, 'Saved.');
+        sync.update();
+    }, null);
 }
 
-function delete_athlete(){
+function delete_athlete() {
     if (confirm("Are you sure?")) {
-        async_post_json('/api/delete_athlete', {}, sync_cb, 'delete_athlete_status');
+        async_post_json('/api/delete_athlete', {}, function(status, result) {
+            if (status == 200) {
+                // the settings are gone too: show the defaults
+                window.location.reload();
+            } else {
+                show_result('delete_athlete_status', status, '');
+            }
+        }, null);
     }
 }
 </script>
 
 <table class="main">
 <tr>
-<td>
-<p>Activities will be refreshed automatically after an hour has elapsed since the last update.
- You can force an update by pressing this button.</p>
-</td>
-<td><button type="button" onclick="sync_activities(false)">Refresh recent activities</button></td>
-<td id='sync_recent_status'></td>
+<td colspan='3'><p id='sync_status'></p></td>
 </tr>
 
 <tr>
-<td><p>This will force a refresh of all collected activities. This is only needed if changes have been made on strava.</p></td>
-<td><button type="button" onclick="sync_activities(true)">Refresh all activities</button></td>
-<td id='sync_all_status'></td>
+<td><p>How many activities to load at a time: the first time, and with "Load more".</p></td>
+<td><input type='text' size='6' id='batch_size' value='{{ batch_size }}'/>
+<button type="button" onclick="save_batch_size()">Save</button></td>
+<td id='batch_size_status'></td>
 </tr>
 
 <tr>
-<td><p>This will delete all your data collected from strava</p></td>
+<td><p>New activities are looked for when you search, at most once an hour.
+ This looks for them now.</p></td>
+<td><button type="button" onclick="sync.start('newer')">Check for new activities</button></td>
+<td></td>
+</tr>
+
+<tr>
+<td><p>This loads all your activities again, to pick up changes made on Strava.</p></td>
+<td><button type="button" onclick="sync.start('resync')">Load everything again</button></td>
+<td></td>
+</tr>
+
+<tr>
+<td><p>This will delete all your data collected from Strava.</p></td>
 <td><button type="button" onclick="delete_athlete()">Delete all data</button></td>
 <td id='delete_athlete_status'></td>
 </tr>
 
 </table>
+<script>
+    var sync = sync_widget('sync_status', '/settings', null);
+</script>
 {% endblock %}
-

@@ -26,8 +26,9 @@ This keeps browsers from ever sending the session cookie over plain HTTP.
 Leave it unset for plain HTTP, or logins won't stick.
 
 After logging in, a new user gets only their newest activities, 100 by
-default. The search page shows how many are loaded, with buttons to load
-the next 100 or all of them. Set `SYNC_BATCH_SIZE` to change that number.
+default. The search and settings pages show how many are loaded, with
+buttons to load the next 100 or all of them. Users can change that number
+in their settings; `SYNC_BATCH_SIZE` sets the default.
 
 Activities are fetched in the background, by a worker thread in the app.
 Under uwsgi this needs `--enable-threads`. When the app runs in several

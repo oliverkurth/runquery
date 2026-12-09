@@ -161,6 +161,19 @@ tests['progress of a newer job'] = () => {
     assert.strictEqual(page.element.text, 'Loading activities from Strava: 100 loaded, 3 new...');
 };
 
+tests['start: the buttons of the settings page'] = () => {
+    const page = make_page();
+    const widget = page.widget();
+    page.answer(200, status());
+    widget.start('newer');
+    assert.deepStrictEqual(page.answer(200, running({kind: 'newer', count: null})),
+                           ['POST', '/api/sync', {kind: 'newer'}]);
+    widget.start('resync');
+    assert.deepStrictEqual(page.answer(200, running({kind: 'resync', count: null})),
+                           ['POST', '/api/sync', {kind: 'resync'}]);
+    assert.strictEqual(page.pending_timers().length, 1);
+};
+
 tests['cancel'] = () => {
     const page = make_page();
     page.widget();

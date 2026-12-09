@@ -266,6 +266,19 @@ def queue_job(athlete, kind, count=None, replace=False):
 # a search tries a failed fetch again after this many seconds
 RETRY_FAILED_AFTER = 3600
 
+SETTINGS_FILE = "settings.json"
+
+def load_settings(athlete):
+    return jobs.read_json(os.path.join(athlete_path(athlete.id), SETTINGS_FILE)) or {}
+
+def batch_size_of(athlete):
+    """ how many activities the first batch and each "load more" fetch:
+        the athlete's choice, or the app's default """
+    size = load_settings(athlete).get('batch_size')
+    if valid_count(size):
+        return size
+    return current_app.config['SYNC_BATCH_SIZE']
+
 def queue_refresh(athlete, force=False):
     """ queue what a search needs: the first batch for a new athlete, or
         new activities. Returns the athlete's job, or None. """
@@ -286,8 +299,7 @@ def queue_refresh(athlete, force=False):
         if job['count'] is not None:
             count = max(1, job['count'] - job['done'])
         return queue_job(athlete, kind, count=count)
-    needed = sync.refresh_needed(athlete_path(athlete.id),
-                                 current_app.config['SYNC_BATCH_SIZE'], force=force)
+    needed = sync.refresh_needed(athlete_path(athlete.id), batch_size_of(athlete), force=force)
     if needed is None:
         return None
     kind, count = needed
@@ -295,6 +307,10 @@ def queue_refresh(athlete, force=False):
 
 # most activities one "load more" may ask for
 MAX_SYNC_COUNT = 100000
+
+def valid_count(count):
+    # bool is an int in python
+    return type(count) is int and 1 <= count <= MAX_SYNC_COUNT
 
 def parse_sync_request(body):
     """ the job a user asked for in POST /api/sync, as (kind, count), or
@@ -309,8 +325,7 @@ def parse_sync_request(body):
         return (kind, None) if count is None else None
     if count is None:
         return (kind, None)
-    # bool is an int in python
-    if type(count) is not int or not 1 <= count <= MAX_SYNC_COUNT:
+    if not valid_count(count):
         return None
     return (kind, count)
 
@@ -337,7 +352,7 @@ def sync_status(athlete):
         'reached_end': state['reached_end'],
         'job': job,
         'paused_until': paused_until,
-        'batch_size': current_app.config['SYNC_BATCH_SIZE'],
+        'batch_size': batch_size_of(athlete),
     }
 
 def make_worker(instance_path):
@@ -579,6 +594,7 @@ def show_settings():
         client, athlete = create_context()
         return render_template(
                                "query/settings.html", a=athlete,
+                               batch_size=batch_size_of(athlete), max_batch_size=MAX_SYNC_COUNT,
                                menu=main_menu, active_name="settings")
     except (NoToken, AccessUnauthorized):
         return strava_login(page="/settings")
@@ -751,9 +767,25 @@ def api_sync():
         if kind == "newer":
             # with nothing fetched yet, that's the first batch
             kind, count = sync.refresh_needed(athlete_path(athlete.id),
-                                              current_app.config['SYNC_BATCH_SIZE'], force=True)
+                                              batch_size_of(athlete), force=True)
         queue_job(athlete, kind, count=count, replace=True)
         return json.dumps(sync_status(athlete))
+    except (NoToken, AccessUnauthorized):
+        return json.dumps({'error' : "unauthorized"}), 401
+
+@bp.route("/api/settings", methods=["POST"])
+def api_settings():
+    """ change the athlete's settings: {"batch_size": 100} """
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not valid_count(body.get('batch_size')):
+        return json.dumps({'error' : "invalid request"}), 400
+    try:
+        client, athlete = create_context()
+        settings = load_settings(athlete)
+        settings['batch_size'] = body['batch_size']
+        os.makedirs(athlete_path(athlete.id), exist_ok=True)
+        jobs.write_json(os.path.join(athlete_path(athlete.id), SETTINGS_FILE), settings)
+        return json.dumps({'batch_size': settings['batch_size']})
     except (NoToken, AccessUnauthorized):
         return json.dumps({'error' : "unauthorized"}), 401
 
