@@ -9,9 +9,19 @@ sync.json in the athlete's directory records that span:
   oldest_ids   ids of the fetched activities that started at `oldest`
   reached_end  True once the oldest activity on Strava has been fetched
   checked      when Strava was last asked for newer activities
+  resync_started  when a resync started (file time, in nanoseconds),
+               until it has reached the end
 
 Older activities are fetched from below `oldest`, and the state is saved
 after every activity, so a fetch that was cut off resumes where it stopped.
+
+A resync fetches the whole list again, from the newest activity, and
+writes every activity file again. When it reaches the end, activity
+files older than the resync are activities that Strava no longer lists:
+they were deleted there, and are removed here too. Until then, the old
+files stay, so searching keeps working. Whatever fetch reaches the end
+does that, so a resync that was cancelled or failed is finished by the
+next "load more".
 
 These functions take the athlete's directory instead of using the flask
 app, so they can also run outside a request.
@@ -38,6 +48,7 @@ def empty_state():
         'oldest_ids': [],
         'reached_end': False,
         'checked': 0,
+        'resync_started': None,
     }
 
 
@@ -158,6 +169,9 @@ def fetch_older(client, athlete_dir, count=None):
 
     if limit is None or seen < limit:
         state['reached_end'] = True
+        if state['resync_started'] is not None:
+            remove_unlisted(athlete_dir, state['resync_started'])
+            state['resync_started'] = None
     save_state(athlete_dir, state)
     print(f"fetched {saved} older activities, reached end: {state['reached_end']}")
     return saved
@@ -221,11 +235,65 @@ def refresh(client, athlete_dir, batch_size, force=False, max_age=3600):
 
 
 def reset(athlete_dir):
-    """ forget what was fetched, so the list is fetched again from the
-        newest activity, to pick up changes made on strava. The cached
-        details are dropped too, they are fetched again when viewed. """
-    save_state(athlete_dir, empty_state())
+    """ start a resync: forget what was fetched, so the list is fetched
+        again from the newest activity, to pick up changes made on strava.
+        The cached details are dropped too, they are fetched again when
+        viewed. """
+    state = empty_state()
+    state['resync_started'] = next_tick(athlete_dir)
+    save_state(athlete_dir, state)
     shutil.rmtree(os.path.join(activities_dir(athlete_dir), "detailed"), ignore_errors=True)
+
+
+def file_clock(athlete_dir):
+    """ the time a file written now gets. The file system's clock can lag
+        behind time.time() by a few milliseconds, so files written after
+        time.time() might seem older. """
+    os.makedirs(athlete_dir, exist_ok=True)
+    marker = os.path.join(athlete_dir, "clock")
+    with open(marker, "w"):
+        pass
+    now = os.stat(marker).st_mtime_ns
+    os.remove(marker)
+    return now
+
+
+def next_tick(athlete_dir):
+    """ a file time after that of every file written so far: files written
+        from now on get it or a later one. The file clock ticks in steps
+        of a few milliseconds (seconds on some file systems), so wait for
+        its next step. """
+    first = file_clock(athlete_dir)
+    while True:
+        now = file_clock(athlete_dir)
+        if now > first:
+            return now
+        time.sleep(0.001)
+
+
+def remove_unlisted(athlete_dir, since):
+    """ remove the activities that were not fetched again since `since`,
+        with their cached photos, streams and details """
+    adir = activities_dir(athlete_dir)
+    removed = 0
+    for fname in glob.glob(os.path.join(adir, "*.json")):
+        try:
+            if os.stat(fname).st_mtime_ns >= since:
+                continue
+        except FileNotFoundError:
+            continue
+        activity_id = os.path.basename(fname)[:-len(".json")]
+        if not activity_id.isdigit():
+            continue
+        os.remove(fname)
+        shutil.rmtree(os.path.join(adir, activity_id), ignore_errors=True)
+        try:
+            os.remove(os.path.join(adir, "detailed", f"{activity_id}.json"))
+        except FileNotFoundError:
+            pass
+        removed += 1
+    print(f"{athlete_dir}: removed {removed} activities deleted on strava")
+    return removed
 
 
 def resync(client, athlete_dir, count=None):

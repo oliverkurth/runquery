@@ -174,6 +174,17 @@ tests['start: the buttons of the settings page'] = () => {
     assert.strictEqual(page.pending_timers().length, 1);
 };
 
+tests['progress of a resync'] = () => {
+    const page = make_page();
+    page.widget();
+    page.answer(200, running({kind: 'resync', count: null, done: 200}));
+    assert.strictEqual(page.element.text, 'Loading all your activities again: 200 so far...');
+    assert.deepStrictEqual(page.labels(), ['Cancel']);
+    page.tick();
+    page.answer(200, running({kind: 'resync', count: null, done: 300}));
+    assert.strictEqual(page.pending_timers().length, 1);
+};
+
 tests['cancel'] = () => {
     const page = make_page();
     page.widget();

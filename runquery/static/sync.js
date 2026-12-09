@@ -26,11 +26,15 @@ function sync_widget(element_id, login_page, on_done) {
         var buttons = [];
         var job = s.job;
         if (job && !job.error) {
-            text = 'Loading activities from Strava: ' + s.count + ' loaded';
-            if (job.kind == 'older' && job.count) {
-                text += ', ' + job.done + ' of ' + job.count + ' more';
-            } else if (job.done) {
-                text += ', ' + job.done + ' new';
+            if (job.kind == 'resync') {
+                text = 'Loading all your activities again: ' + job.done + ' so far';
+            } else {
+                text = 'Loading activities from Strava: ' + s.count + ' loaded';
+                if (job.kind == 'older' && job.count) {
+                    text += ', ' + job.done + ' of ' + job.count + ' more';
+                } else if (job.done) {
+                    text += ', ' + job.done + ' new';
+                }
             }
             text += '...';
             if (s.paused_until) {
