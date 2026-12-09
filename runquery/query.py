@@ -471,6 +471,25 @@ def load_streams(client, athlete, activity_id):
 # sport_type; their type is Ride.
 RIDE_TYPES = {"Ride", "VirtualRide", "EBikeRide", "Handcycle", "Velomobile"}
 
+# the search's type filter: its name in the request (type_<name>), its
+# label, and the Strava activity types it matches
+TYPE_FILTERS = {
+    'run': ("Run", {"Run"}),
+    'ride': ("Ride", RIDE_TYPES),
+    'hike': ("Hike", {"Hike"}),
+    'walk': ("Walk", {"Walk"}),
+    'swim': ("Swim", {"Swim"}),
+    'kayak': ("Kayak", {"Kayaking"}),
+}
+
+def wanted_types(filter):
+    """ the Strava types the search asks for; empty for all types """
+    wanted = set()
+    for name, (label, types) in TYPE_FILTERS.items():
+        if filter.get(f"type_{name}"):
+            wanted |= types
+    return wanted
+
 def activity_type(a):
     """ the activity type as a plain string, e.g. "Run" """
     return a.type.root if a.type is not None else ""
@@ -855,12 +874,7 @@ def api_set_search():
         title_words = (filter.get('title_words') or "").strip().split()
         title_words = [w.lower() for w in title_words] 
 
-        have_type = False
-        for type in ["run", "ride", "hike", "walk"]:
-            flag = filter.get('type_' + type)
-            if flag:
-                have_type = True
-                break
+        types = wanted_types(filter)
 
         date_before = None
         if filter.get('date_before'):
@@ -897,15 +911,8 @@ def api_set_search():
                 if not all_found:
                     continue
 
-            if have_type:
-                is_type = False
-                for t in ["run", "ride", "hike", "walk"]:
-                    a_type = "ride" if is_ride(a) else activity_type(a).lower()
-                    if a_type == t and filter.get('type_' + t):
-                        is_type = True
-                        break
-                if not is_type:
-                    continue
+            if types and activity_type(a) not in types:
+                continue
 
             if date_before:
                 if a.start_date_local > date_before:
@@ -1060,7 +1067,7 @@ def show_search():
         # a new user's first batch starts right after login, which lands here
         queue_refresh(athlete)
         return render_template("query/search.html",
-                               athlete=athlete)
+                               athlete=athlete, type_filters=TYPE_FILTERS)
     except (NoToken, AccessUnauthorized):
         return strava_login(page="/search")
 

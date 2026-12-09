@@ -52,7 +52,7 @@ a.strava-link { color: var(--strava); font-weight: 600; }
   }
 }
 .map-panel .form-label { font-size: .8rem; font-weight: 600; margin-bottom: .2rem; }
-.type-buttons .btn { flex: 1 1 0; }
+.type-dropdown .dropdown-item { cursor: pointer; }
 
 /* the results bar wraps on phones: keep it compact */
 .sync-status { font-size: .85rem; }

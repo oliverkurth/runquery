@@ -54,6 +54,20 @@ def test_type_filters_combine(logged_in, mixed):
     assert names(search(logged_in, type_run=True, type_walk=True)) == ["Dog Walk", "Lunch Run"]
 
 
+def test_swim_and_kayak_filters(logged_in, strava):
+    strava.add_activity(id=1, name="Lake Swim", type="Swim", start_latlng=None)
+    strava.add_activity(id=2, name="River Paddle", type="Kayaking")
+    strava.add_activity(id=3, name="Lunch Run", type="Run")
+    assert names(search(logged_in, type_kayak=True)) == ["River Paddle"]
+    assert names(search(logged_in, type_swim=True, type_kayak=True)) == ["Lake Swim", "River Paddle"]
+
+
+def test_search_page_has_a_checkbox_per_type(logged_in):
+    html = logged_in.get("/search").data.decode()
+    for name, (label, types) in query.TYPE_FILTERS.items():
+        assert f'id="type_{name}" data-label="{label}"' in html
+
+
 def test_title_words(logged_in, mixed):
     assert names(search(logged_in, title_words="ride ROAD")) == ["Road Ride"]
 

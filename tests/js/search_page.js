@@ -88,6 +88,13 @@ tests['the photo status tells when Strava refused'] = () => {
     assert.strictEqual(context.photos_status(500, 0), '· could not load the photos (error 500)');
 };
 
+tests['the type button names the chosen types'] = () => {
+    const {context} = make_page();
+    assert.strictEqual(context.types_label([]), 'All types');
+    assert.strictEqual(context.types_label(['Run']), 'Run');
+    assert.strictEqual(context.types_label(['Run', 'Hike']), 'Run, Hike');
+};
+
 let failed = 0;
 for (const [name, test] of Object.entries(tests)) {
     try {

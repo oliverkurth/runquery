@@ -32,12 +32,20 @@
         </div>
 
         <div>
-          <div class="form-label">Type</div>
-          <div class="btn-group btn-group-sm w-100 type-buttons" role="group" aria-label="Type">
-            {% for type in ['run', 'ride', 'hike', 'walk'] %}
-            <input type="checkbox" class="btn-check" id="type_{{ type }}" autocomplete="off">
-            <label class="btn btn-outline-primary" for="type_{{ type }}">{{ type | capitalize }}</label>
-            {% endfor %}
+          <div class="form-label" id="type_heading">Type</div>
+          <div class="dropdown type-dropdown">
+            <button class="form-select form-select-sm text-start" type="button" id="type_button"
+                    data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-labelledby="type_heading type_button">All types</button>
+            <div class="dropdown-menu w-100 py-1" aria-labelledby="type_heading">
+              {% for name, (label, types) in type_filters.items() %}
+              <label class="dropdown-item d-flex align-items-center gap-2" for="type_{{ name }}">
+                <input class="form-check-input mt-0" type="checkbox" id="type_{{ name }}" data-label="{{ label }}">
+                {{ label }}
+              </label>
+              {% endfor %}
+              <div class="dropdown-divider"></div>
+              <button type="button" class="dropdown-item small text-body-secondary" id="type_all">All types</button>
+            </div>
           </div>
         </div>
 
@@ -172,6 +180,21 @@ function show_tab(name) {
     if (name == 'map') {
         map.invalidateSize();
     }
+}
+
+// the type dropdown's button: the chosen types, or "All types"
+function types_label(labels) {
+    return labels.length ? labels.join(', ') : 'All types';
+}
+
+function update_types() {
+    var labels = [];
+    for (let box of document.querySelectorAll('.type-dropdown input[type=checkbox]')) {
+        if (box.checked) {
+            labels.push(box.dataset.label);
+        }
+    }
+    document.getElementById('type_button').textContent = types_label(labels);
 }
 
 // one entry per activity: the name links to it; date, type, distance, gain
@@ -446,6 +469,18 @@ function on_moveend(e){
     for (let button of document.querySelectorAll('.results-tabs [data-tab]')) {
         button.onclick = () => show_tab(button.dataset.tab);
     }
+
+    for (let box of document.querySelectorAll('.type-dropdown input[type=checkbox]')) {
+        box.onchange = update_types;
+    }
+    document.getElementById('type_all').onclick = () => {
+        for (let box of document.querySelectorAll('.type-dropdown input[type=checkbox]')) {
+            box.checked = false;
+        }
+        update_types();
+    };
+    // "Clear" resets the boxes after this event: update the button then
+    document.getElementById('filters').addEventListener('reset', () => setTimeout(update_types));
 
     var sync = sync_widget('sync_status', '/search', set_search);
 </script>
