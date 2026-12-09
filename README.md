@@ -101,7 +101,11 @@ secrets or network access:
 ```
 
 The tests of the page scripts in `tests/js` need Node.js (on Debian, the
-`nodejs` package). Without it, they are skipped.
+`nodejs` package). Without it, they are skipped, except in CI.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the tests, including the
+page-script tests, on every push and pull request. It also builds the Docker
+image and checks that the container answers on `/healthz`.
 
 ## License
 
