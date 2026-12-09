@@ -1,36 +1,75 @@
 {% extends 'base.html' %}
-
-{% block header %}
+{% block title %}{{ a['name'] }} · runquery{% endblock %}
+{% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+  <div class="min-w-0">
+    <h1 class="h4 mb-1">{{ a['name'] }}</h1>
+    <div class="text-body-secondary">
+      {{ a['weekday'] }}, {{ a['date'] }} · {{ a['type'] }}{% if a['workout_type'] %} · {{ a['workout_type'] }}{% endif %}
+    </div>
+  </div>
+  <div class="d-flex gap-3">
+    <a class="strava-link" href="{{ a['strava_link'] }}" target="_blank" rel="noopener noreferrer">View on Strava</a>
+    {% if a.garmin_link %}
+    <a href="{{ a['garmin_link'] }}" target="_blank" rel="noopener noreferrer">View on Garmin</a>
+    {% endif %}
+  </div>
+</div>
+
+{% set rate = "Speed" if a['is_ride'] else "Pace" %}
+<div class="stat-tiles mb-3">
+  <div class="stat-tile"><div class="label">Distance</div><div class="value">{{ a['distance'] }}</div></div>
+  <div class="stat-tile"><div class="label">Elevation gain</div><div class="value">{{ a['gain'] }}</div></div>
+  <div class="stat-tile"><div class="label">Moving time</div><div class="value">{{ a['moving_time'] }}</div></div>
+  <div class="stat-tile"><div class="label">Elapsed time</div><div class="value">{{ a['elapsed_time'] }}</div></div>
+  <div class="stat-tile"><div class="label">{{ rate }} (moving)</div><div class="value">{{ a['speed'] }}</div></div>
+  <div class="stat-tile"><div class="label">{{ rate }} (elapsed)</div><div class="value">{{ a['elapsed_speed'] }}</div></div>
+</div>
+
+<ul class="nav nav-tabs mb-2" role="tablist">
+  <li class="nav-item"><button class="nav-link active" type="button" data-tab="map">Map</button></li>
+  <li class="nav-item"><button class="nav-link" type="button" data-tab="photos">Photos <span id="photo_count" class="badge rounded-pill text-bg-secondary"></span></button></li>
+</ul>
+
+<div id="pane_map">
+  {% if a['polyline'] %}
+  <div id="map" class="activity-map" role="application" aria-label="Map"></div>
+  {% else %}
+  <p class="text-body-secondary">This activity has no GPS track.</p>
+  {% endif %}
+</div>
+
+<div id="pane_photos" hidden>
+  <p id="no_photos" class="text-body-secondary">Loading photos...</p>
+  <div class="grid">
+    <div class="grid-sizer"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
 <script src="{{ url_for('static', filename='vendor/leaflet-encoded/Polyline.encoded.js') }}"></script>
 <script src="{{ url_for('static', filename='vendor/masonry/masonry.pkgd.min.js') }}"></script>
 <script src="{{ url_for('static', filename='vendor/imagesloaded/imagesloaded.pkgd.min.js') }}"></script>
-{% endblock %}
-
-{% block content %}
-<script src="static/functions.js" type="text/javascript"></script>
 <script>
 
 var msnry = null;
+var map = null;
 
-function display_tab(tabid) {
-    var i, tabcontent, tablinks;
-
-    tabcontent = document.getElementsByClassName("tabcontent");
-    for (i = 0; i < tabcontent.length; i++) {
-        tabcontent[i].style.display = "none";
+function show_tab(name) {
+    for (let button of document.querySelectorAll('[data-tab]')) {
+        button.classList.toggle('active', button.dataset.tab == name);
     }
-    tablinks = document.getElementsByClassName("tab button");
-    for (i = 0; i < tablinks.length; i++) {
-        tablinks[i].className = tablinks[i].className.replace(" active", "");
-    }
-    document.getElementById(tabid).style.display = "block";
-    document.getElementById("btn " + tabid).className += " active";
-
-    if (tabid == "tab map")
+    document.getElementById('pane_map').hidden = (name != 'map');
+    document.getElementById('pane_photos').hidden = (name != 'photos');
+    if (name == 'map' && map != null)
         map.invalidateSize();
-    else if (tabid == "tab photos" && msnry != null)
+    else if (name == 'photos' && msnry != null)
         msnry.layout();
 }
 
@@ -45,6 +84,8 @@ function display_photos_cb(status, photos, cbdata)
         console.log("got status " + status);
         return;
     }
+    if (map == null)
+        return;
 
     for (let marker of markers) {
         map.removeLayer(marker);
@@ -52,8 +93,7 @@ function display_photos_cb(status, photos, cbdata)
     markers = [];
 
     for (let photo of photos) {
-	if (photo.latlng == null) continue;
-	console.log(photo);
+        if (photo.latlng == null) continue;
         var img = "<img src = '" + escape_html(photo.urls['2048']) + "' />";
         icon = L.divIcon({
             html: img,
@@ -70,27 +110,23 @@ function display_photos_cb(status, photos, cbdata)
     photos_layer.addTo(map); // make it visible by default
 }
 
-function getItemElement() {
-    var elem = document.createElement('div');
-    var wRand = Math.random();
-    var hRand = Math.random();
-    var widthClass = wRand > 0.8 ? 'grid-item--width3' : wRand > 0.6 ? 'grid-item--width2' : '';
-    var heightClass = hRand > 0.85 ? 'grid-item--height4' : hRand > 0.6 ? 'grid-item--height3' : hRand > 0.35 ? 'grid-item--height2' : '';
-    elem.className = 'grid-item ' + widthClass + ' ' + heightClass;
-    return elem;
-}
-
 function display_photos_grid_cb(status, photos, cbdata)
 {
-    if (status != 200) {
-        console.log("got status " + status);
+    var none = document.getElementById('no_photos');
+    if (status == 429) {
+        none.textContent = "Strava's request limit is reached: try again in 15 minutes.";
         return;
     }
+    if (status != 200) {
+        none.textContent = 'Could not load the photos (error ' + status + ').';
+        return;
+    }
+    document.getElementById('photo_count').textContent = photos.length || '';
+    none.textContent = 'This activity has no photos.';
+    none.hidden = photos.length > 0;
 
-    var elems = [];
     var fragment = document.createDocumentFragment();
-
-    var  grid = document.querySelector('.grid');
+    var grid = document.querySelector('.grid');
 
     for (let photo of photos) {
         var elem = document.createElement('div');
@@ -98,20 +134,20 @@ function display_photos_grid_cb(status, photos, cbdata)
 
         if (photo.sizes['2048'][0]/photo.sizes['2048'][1] > 3) {
             elem.className = 'grid-item3';
-        }else if (photo.sizes['2048'][0]/photo.sizes['2048'][1] > 2) {
+        } else if (photo.sizes['2048'][0]/photo.sizes['2048'][1] > 2) {
             elem.className = 'grid-item2';
         }
 
         var img = document.createElement('img');
         img.src = photo.urls['2048'];
+        img.alt = photo.caption || '';
         elem.appendChild(img);
 
-        fragment.appendChild( elem );
-        elems.push( elem );
+        fragment.appendChild(elem);
     }
-    grid.appendChild( fragment );
+    grid.appendChild(fragment);
 
-    msnry = new Masonry( grid, {
+    msnry = new Masonry(grid, {
         itemSelector: '.grid-item, .grid-item2, .grid-item3',
         columnWidth: '.grid-sizer',
         percentPosition: true
@@ -127,96 +163,44 @@ function request_all() {
 }
 
 </script>
-<body onload="request_all()">
-<table class="main">
-<tr>
-<td><b>{{a['name']}}</b></td>
-<td><b>{{a['weekday']}}, {{a['date']}}</b></td>
-</tr><tr>
-<td>{{a['distance']}}</td>
-<td>{{a['gain']}} gain</td>
-</tr><tr>
-<td>{{a['moving_time']}} moving time</td>
-<td>{{a['elapsed_time']}} elapsed time</td>
-</tr><tr>
-<td>{{a['speed']}}</td>
-<td>{{a['elapsed_speed']}}</td>
-</tr><tr>
-<td>{{a['type']}}</td>
-<td>{{a['workout_type']}}</td>
-</tr><tr>
-<td><a href = "{{a['strava_link']}}" target="_blank">View on Strava</a></td>
-{% if a.garmin_link %}
-<td><a href = "{{a['garmin_link']}}" target="_blank">View on Garmin</a></td>
-{% endif %}
-</tr>
-</table>
-
-<div class="tab">
-  <button class="tab button" onclick='display_tab("tab map")' id='btn tab map'>Map</button>
-  <button class="tab button" onclick='display_tab("tab photos")' id='btn tab photos'>Photos</button>
-</div>
-
-<div id="tab map" class="tabcontent"></div>
-
-<div id="tab photos" class="tabcontent">
-<div class="grid">
-<div class="grid-sizer"></div>
-</div>
-</div>
-
 <script>
-    function getBounds(coords) {
-        var sw = L.latLng(coords[0].lat, coords[0].lng);
-        var ne = L.latLng(coords[0].lat, coords[0].lng);
-        for (let ll of coords) {
-             if (ll.lat < sw.lat) { sw.lat = ll.lat; }
-             if (ll.lng < sw.lng) { sw.lng = ll.lng; }
-             if (ll.lat > ne.lat) { ne.lat = ll.lat; }
-             if (ll.lng > ne.lng) { ne.lng = ll.lng; }
-        }
-        return L.latLngBounds(sw, ne);
+    for (let button of document.querySelectorAll('[data-tab]')) {
+        button.onclick = () => show_tab(button.dataset.tab);
     }
 
-    var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap contributors</a>'
-      });
-    var otm = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: 'Map data &copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="http://viewfinderpanoramas.org/">SRTM</a>. Map style &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)'
-      })
+    var encoded = "{{ (a['polyline'] or '')|replace('\\', '\\\\')|safe }}";
+    if (encoded) {
+        var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+          });
+        var otm = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: 'Map data &copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="http://viewfinderpanoramas.org/">SRTM</a>. Map style &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)'
+          })
 
-    var baseMaps = {
-        "Open Street Map": osm,
-        "Open Topo Map": otm,
-    };
+        var baseMaps = {
+            "Open Street Map": osm,
+            "Open Topo Map": otm,
+        };
 
-    var map = L.map('tab map', layers = [osm, otm]).setView([37.85, -119.55], 13);
-    osm.addTo(map);
-    layer_control = L.control.layers(baseMaps).addTo(map);
-    L.control.scale().addTo(map);
+        map = L.map('map');
+        osm.addTo(map);
+        layer_control = L.control.layers(baseMaps).addTo(map);
+        L.control.scale().addTo(map);
 
-    var encoded = "{{a['polyline']|replace('\\', '\\\\')|safe}}";
-    var coordinates = L.Polyline.fromEncoded(encoded).getLatLngs();
+        var track = L.polyline(
+            L.Polyline.fromEncoded(encoded).getLatLngs(),
+            {
+                color: '#fc4c02',
+                weight: 3,
+                opacity: .8,
+                lineJoin: 'round'
+            }
+        ).addTo(map);
+        map.fitBounds(track.getBounds(), {padding: [12, 12]});
+    }
 
-    L.polyline(
-        coordinates,
-        {
-            color: 'red',
-            weight: 2,
-            opacity: .7,
-            lineJoin: 'round'
-        }
-    ).addTo(map);
-
-    display_tab("tab map");
-//    display_tab("tab photos");
-    bounds = getBounds(coordinates);
-    map.fitBounds(bounds);
-
+    request_all();
 </script>
-
-</body>
 {% endblock %}
-

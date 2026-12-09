@@ -18,7 +18,7 @@ function make_page() {
         element: null,
     };
 
-    const BUTTON = /<button type="button" data-action="([a-z]+)">([^<]*)<\/button>/g;
+    const BUTTON = /<button type="button" class="btn btn-sm btn-outline-(?:primary|secondary)" data-action="([a-z]+)">([^<]*)<\/button>/g;
     let html = '';
     let buttons = [];
     page.element = {

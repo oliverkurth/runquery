@@ -1,12 +1,14 @@
 {% extends 'base.html' %}
 
-{% block header %}
-{% endblock %}
-
 {% block content %}
-<center>
-  <a href='{{url}}'>
-    <img src="static/btn_strava_connectwith_orange@2x.png"/>
+<div class="mx-auto text-center py-4" style="max-width: 32rem">
+  <h1 class="h3 mb-3">Search your Strava activities</h1>
+  <p class="text-body-secondary mb-4">
+    Find activities by title, type, date, distance, elevation gain, or where
+    they were on the map, and see them all on one map with their totals.
+  </p>
+  <a href="{{ url }}">
+    <img src="{{ url_for('static', filename='btn_strava_connectwith_orange@2x.png') }}" alt="Connect with Strava" height="48">
   </a>
-</center>
+</div>
 {% endblock %}

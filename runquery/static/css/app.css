@@ -1,0 +1,112 @@
+/* Layout and looks on top of Bootstrap, after owntracks-webui's app.css. */
+
+:root { --strava: #fc4c02; }
+
+/* Leaflet's controls sit at z-index 1000, the same as Bootstrap's dropdowns,
+   and come later in the DOM: lift the navbar (and its menus) above the map,
+   but keep it below the offcanvas panel (1045) and modals. */
+.app-navbar { flex: 0 0 auto; position: relative; z-index: 1030; }
+
+/* "Powered by Strava": the logo is made for light backgrounds */
+.strava-logo img { border-radius: .375rem; }
+[data-bs-theme="dark"] .strava-logo img { background: #fff; padding: .25rem .5rem; }
+
+a.strava-link { color: var(--strava); font-weight: 600; }
+
+/* Search page: navbar on top, filter panel and results fill the rest. */
+.map-page {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.map-layout {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+.results {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.results-bar { flex: 0 0 auto; }
+.results-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.results-pane[hidden] { display: none; }
+.results #map { height: 100%; }
+@media (min-width: 992px) {
+  .map-panel {
+    width: 340px;
+    flex: 0 0 340px;
+    overflow-y: auto;
+    border-right: 1px solid var(--bs-border-color);
+  }
+  .map-panel .offcanvas-body {
+    padding: .75rem 1rem !important;
+    overflow-y: visible;
+  }
+}
+.map-panel .form-label { font-size: .8rem; font-weight: 600; margin-bottom: .2rem; }
+.type-buttons .btn { flex: 1 1 0; }
+
+/* the results bar wraps on phones: keep it compact */
+.sync-status { font-size: .85rem; }
+.sync-status .btn { margin-left: .35rem; }
+.results-tabs .nav-link { padding: .4rem .9rem; }
+
+/* Activity list */
+.activity-list .list-group-item { padding: .5rem .9rem; }
+.activity-list .name { font-weight: 600; min-width: 0; color: var(--bs-body-color); }
+.activity-list .date { font-size: .8rem; color: var(--bs-secondary-color); white-space: nowrap; }
+.activity-list .details { font-size: .85rem; color: var(--bs-secondary-color); }
+
+/* Number tiles: stats on the search page, the activity's numbers */
+.stat-tiles { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+.stat-tile {
+  border: 1px solid var(--bs-border-color);
+  border-radius: .5rem;
+  background: var(--bs-tertiary-bg);
+  padding: .45rem .7rem;
+}
+.stat-tile .label { font-size: .75rem; color: var(--bs-secondary-color); }
+.stat-tile .value { font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Activity page */
+.activity-map { height: min(65vh, 640px); border-radius: .5rem; }
+.photo-icon img {
+  height: 52px !important;
+  width: 52px !important;
+  object-fit: cover;
+  border: 2px solid #fff;
+  border-radius: .25rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+}
+
+/* Photo grid (Masonry): three columns, two on phones */
+.grid:after { content: ''; display: block; clear: both; }
+.grid-sizer, .grid-item { width: 33.333%; }
+.grid-item2 { width: 66.667%; }
+.grid-item3 { width: 100%; }
+.grid-item, .grid-item2, .grid-item3 { float: left; padding: 2px; }
+.grid img { display: block; width: 100%; border-radius: .25rem; }
+@media (max-width: 575.98px) {
+  .grid-sizer, .grid-item { width: 50%; }
+  .grid-item2, .grid-item3 { width: 100%; }
+}
+
+/* Leaflet popups and controls in dark mode */
+[data-bs-theme="dark"] .leaflet-popup-content-wrapper,
+[data-bs-theme="dark"] .leaflet-popup-tip {
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+}
+[data-bs-theme="dark"] .leaflet-bar a,
+[data-bs-theme="dark"] .leaflet-control-layers {
+  background: var(--bs-tertiary-bg);
+  color: var(--bs-body-color);
+}

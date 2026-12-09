@@ -106,5 +106,5 @@ The tests of the page scripts in `tests/js` need Node.js (on Debian, the
 ## License
 
 Apache License 2.0, see `LICENSE`. The libraries in `runquery/static/vendor/`
-keep their own licenses (Leaflet: BSD-2-Clause; Leaflet.encoded, Masonry and
-imagesLoaded: MIT); `VERSIONS` there lists them with their sources.
+keep their own licenses (Leaflet: BSD-2-Clause; Bootstrap, Leaflet.encoded,
+Masonry and imagesLoaded: MIT); `VERSIONS` there lists them with their sources.

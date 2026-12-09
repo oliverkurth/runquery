@@ -34,10 +34,6 @@ os.environ.setdefault('SILENCE_TOKEN_WARNINGS', "true")
 
 bp = Blueprint("query", __name__)
 
-main_menu = [
-        {'name' : "sync", 'link' : "/sync", 'label' : "Sync"},
-        {'name' : "search", 'link' : "/search", 'label' : "Search"},
-]
 
 # helper to create directory tree without complains when it exists:
 def make_dirs(d):
@@ -203,6 +199,8 @@ def create_context():
             f.write(athlete.model_dump_json())
         session['athlete_id'] = athlete.id
 
+    # for the navbar
+    g.athlete = athlete
     return client, athlete
 
 # how long the cached athlete.json is used before fetching it again
@@ -564,6 +562,7 @@ def activity_dict(athlete, a):
             'garmin_link' : garmin_link,
             'name' : a.name,
             'type' : activity_type(a),
+            'is_ride' : is_ride(a),
             'workout_type' : workout_type,
             'date' : date,
             'weekday' : weekday,
@@ -599,8 +598,7 @@ def show_sync():
         client, athlete = create_context()
         return render_template(
                                "query/sync.html", a=athlete,
-                               batch_size=batch_size_of(athlete), max_batch_size=MAX_SYNC_COUNT,
-                               menu=main_menu, active_name="sync")
+                               batch_size=batch_size_of(athlete), max_batch_size=MAX_SYNC_COUNT)
     except (NoToken, AccessUnauthorized):
         return strava_login(page="/sync")
 
@@ -630,8 +628,7 @@ def load_detailed_activity(client, athlete, id):
 def show_activity():
     id = request.args.get('id')
     if not is_activity_id(id):
-        return render_template("404.html", object="activity",
-                               menu=main_menu, active_name="search"), 404
+        return render_template("404.html", object="activity"), 404
     try:
         client, athlete = create_context()
 
@@ -639,14 +636,12 @@ def show_activity():
         activity = load_detailed_activity(client, athlete, id)
 
         return render_template(
-                               "query/activity.html", a=activity_dict(athlete, activity),
-                               menu=main_menu, active_name="search")
+                               "query/activity.html", a=activity_dict(athlete, activity))
 
     except (NoToken, AccessUnauthorized):
         return strava_login(page=url_for("query.show_activity", id=id))
     except ObjectNotFound:
-        return render_template("404.html", object="activity",
-                               menu=main_menu, active_name="search"), 404
+        return render_template("404.html", object="activity"), 404
 
 def calc_stats(athlete, activities):
     stats = {}
@@ -1061,7 +1056,7 @@ def show_search():
         # a new user's first batch starts right after login, which lands here
         queue_refresh(athlete)
         return render_template("query/search.html",
-                               athlete=athlete, menu=main_menu, active_name="search")
+                               athlete=athlete)
     except (NoToken, AccessUnauthorized):
         return strava_login(page="/search")
 
@@ -1071,6 +1066,5 @@ def show_index():
         client, athlete = create_context()
         return redirect("/search", code=302)
     except (NoToken, AccessUnauthorized):
-        return render_template("query/connect.html", url=strava_authorize_url(page="/search"),
-                               menu=main_menu, active_name="search")
+        return render_template("query/connect.html", url=strava_authorize_url(page="/search"))
 

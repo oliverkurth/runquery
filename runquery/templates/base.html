@@ -1,27 +1,63 @@
 <!doctype html>
-<html>
+<html lang="en" data-bs-theme="light">
 <head>
-{% block header %}{% endblock %}
-<link rel=stylesheet type=text/css href="{{ url_for('static', filename='styles.css') }}">
-<meta name="viewport" content="initial-scale=1.0, user-scalable=no">
-<meta charset="utf-8">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}runquery{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}">
+  {% block head %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
 </head>
-<ul class="sidenav">
-{% for item in menu %}
-  {% if item['name'] == active_name %}
-      <li><a class="active" href="{{item['link']}}">{{item['label']}}</a></li>
-  {% else %}
-      <li><a href="{{item['link']}}">{{item['label']}}</a></li>
-  {% endif %} 
-{% endfor %}
-{% if session.get('token_struct') %}
-  <li><form method="post" action="{{ url_for('query.logout') }}"><button type="submit">Log out</button></form></li>
-{% endif %}
-</ul>
-<div class="logos">
-<img src="static/api_logo_pwrdBy_strava_stack_light.png"/>
-</div>
-<div class="content">
-{% block content %}{% endblock %}
-</div>
+<body class="{% block body_class %}{% endblock %}">
+  {% set logged_in = session.get('token_struct') %}
+  <nav class="navbar navbar-expand-md bg-body-tertiary border-bottom app-navbar">
+    <div class="container-fluid">
+      <a class="navbar-brand fw-semibold" href="{{ url_for('query.show_index') }}">runquery</a>
+      {% if logged_in %}
+      {% block navbar_extra %}{% endblock %}
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Menu">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="nav">
+        <ul class="navbar-nav me-auto">
+          <li class="nav-item"><a class="nav-link {% if request.endpoint in ('query.show_search', 'query.show_activity') %}active{% endif %}" href="{{ url_for('query.show_search') }}">Search</a></li>
+          <li class="nav-item"><a class="nav-link {% if request.endpoint == 'query.show_sync' %}active{% endif %}" href="{{ url_for('query.show_sync') }}">Sync</a></li>
+        </ul>
+        <ul class="navbar-nav">
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+              {%- if g.athlete and g.athlete.firstname -%}
+              {{ g.athlete.firstname }} {{ g.athlete.lastname or "" }}
+              {%- else -%}
+              Account
+              {%- endif -%}
+            </a>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li>
+                <form method="post" action="{{ url_for('query.logout') }}">
+                  <button class="dropdown-item" type="submit">Log out</button>
+                </form>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+  </nav>
 
+  {% block body %}
+  <main class="container py-4 app-page">
+    {% block content %}{% endblock %}
+    <footer class="mt-5 strava-logo">
+      <img src="{{ url_for('static', filename='api_logo_pwrdBy_strava_stack_light.png') }}" alt="Powered by Strava" height="48">
+    </footer>
+  </main>
+  {% endblock %}
+
+  <script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='functions.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

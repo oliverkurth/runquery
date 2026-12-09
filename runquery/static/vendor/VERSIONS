@@ -1,6 +1,7 @@
 Libraries used by the pages, copied from their npm packages (checked against
 the npm registry's sha512). No CDN.
 
+bootstrap 5.3.9 (MIT)  npm bootstrap@5.3.9, dist/css/bootstrap.min.css and dist/js/bootstrap.bundle.min.js (without the sourceMappingURL lines)
 leaflet 1.9.4 (BSD-2-Clause)  npm leaflet@1.9.4, dist/  (leaflet.js without the sourceMappingURL line)
 leaflet-encoded 0.0.9 (MIT)  npm polyline-encoded@0.0.9, Polyline.encoded.js
 masonry 4.2.2 (MIT, license in the file header)  npm masonry-layout@4.2.2, dist/masonry.pkgd.min.js

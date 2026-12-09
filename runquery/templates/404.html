@@ -1,9 +1,8 @@
 {% extends 'base.html' %}
-
-{% block header %}
-{% endblock %}
+{% block title %}Not found · runquery{% endblock %}
 
 {% block content %}
-<p>The {{ object }} was not found.<p/>
+<div class="alert alert-warning" role="alert">
+  The {{ object }} was not found. <a href="{{ url_for('query.show_search') }}" class="alert-link">Back to the search</a>
+</div>
 {% endblock %}
-

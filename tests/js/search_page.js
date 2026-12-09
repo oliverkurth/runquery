@@ -83,9 +83,9 @@ tests['no results: no error'] = () => {
 
 tests['the photo status tells when Strava refused'] = () => {
     const {context} = make_page();
-    assert.strictEqual(context.photos_status(200, 3), 'found 3 photos');
-    assert.match(context.photos_status(429, 2), /^found 2 photos, Strava's request limit is reached/);
-    assert.strictEqual(context.photos_status(500, 0), 'could not load the photos (error 500)');
+    assert.strictEqual(context.photos_status(200, 3), '· 3 photos');
+    assert.match(context.photos_status(429, 2), /^· 2 photos, Strava's request limit is reached/);
+    assert.strictEqual(context.photos_status(500, 0), '· could not load the photos (error 500)');
 };
 
 let failed = 0;

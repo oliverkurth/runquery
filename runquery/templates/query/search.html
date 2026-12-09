@@ -1,58 +1,218 @@
 {% extends 'base.html' %}
-
-{% block header %}
+{% block title %}Search · runquery{% endblock %}
+{% block body_class %}map-page{% endblock %}
+{% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
-<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
-<script src="{{ url_for('static', filename='vendor/leaflet-encoded/Polyline.encoded.js') }}"></script>
 {% endblock %}
 
-{% block content %}
+{% block navbar_extra %}
+<button class="btn btn-outline-secondary btn-sm d-lg-none ms-auto me-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#panel" aria-controls="panel">Filters</button>
+{% endblock %}
 
-<script src="static/functions.js" type="text/javascript"></script>
-<script src="static/sync.js" type="text/javascript"></script>
+{% block body %}
+{% if athlete.measurement_preference == 'feet' %}
+{%  set unit_elev = 'ft' %}
+{%  set unit_dist = 'mi' %}
+{% else %}
+{%  set unit_elev = 'm' %}
+{%  set unit_dist = 'km' %}
+{% endif %}
+
+<div class="map-layout">
+  <aside id="panel" class="offcanvas-lg offcanvas-start map-panel" tabindex="-1" aria-labelledby="panel-title">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h6" id="panel-title">Filters</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#panel" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body d-flex flex-column gap-3">
+      <form id="filters" class="d-flex flex-column gap-3" onsubmit="set_search(); return false;">
+        <div>
+          <label class="form-label" for="title_words">Title contains</label>
+          <input type="search" class="form-control form-control-sm" id="title_words" placeholder="e.g. lunch run" autocomplete="off">
+        </div>
+
+        <div>
+          <div class="form-label">Type</div>
+          <div class="btn-group btn-group-sm w-100 type-buttons" role="group" aria-label="Type">
+            {% for type in ['run', 'ride', 'hike', 'walk'] %}
+            <input type="checkbox" class="btn-check" id="type_{{ type }}" autocomplete="off">
+            <label class="btn btn-outline-primary" for="type_{{ type }}">{{ type | capitalize }}</label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label" for="date_after">After</label>
+            <input type="date" class="form-control form-control-sm" id="date_after">
+          </div>
+          <div class="col-6">
+            <label class="form-label" for="date_before">Before</label>
+            <input type="date" class="form-control form-control-sm" id="date_before">
+          </div>
+        </div>
+
+        <div>
+          <div class="form-label">Distance</div>
+          <div class="row g-2">
+            <div class="col-6">
+              <div class="input-group input-group-sm">
+                <input type="number" class="form-control" id="min_dist" min="0" step="any" inputmode="decimal" placeholder="from" aria-label="Distance from">
+                <span class="input-group-text">{{ unit_dist }}</span>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="input-group input-group-sm">
+                <input type="number" class="form-control" id="max_dist" min="0" step="any" inputmode="decimal" placeholder="to" aria-label="Distance to">
+                <span class="input-group-text">{{ unit_dist }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="form-label">Elevation gain</div>
+          <div class="row g-2">
+            <div class="col-6">
+              <div class="input-group input-group-sm">
+                <input type="number" class="form-control" id="min_gain" min="0" step="any" inputmode="decimal" placeholder="from" aria-label="Elevation gain from">
+                <span class="input-group-text">{{ unit_elev }}</span>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="input-group input-group-sm">
+                <input type="number" class="form-control" id="max_gain" min="0" step="any" inputmode="decimal" placeholder="to" aria-label="Elevation gain to">
+                <span class="input-group-text">{{ unit_elev }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="small">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="within_bounds">
+            <label class="form-check-label" for="within_bounds">Only in the visible map area</label>
+          </div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="load_photos">
+            <label class="form-check-label" for="load_photos">Show photos on the map</label>
+          </div>
+        </div>
+
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-primary flex-grow-1">Search</button>
+          <button type="reset" class="btn btn-outline-secondary">Clear</button>
+        </div>
+      </form>
+
+      <div class="mt-auto pt-2 strava-logo">
+        <img src="{{ url_for('static', filename='api_logo_pwrdBy_strava_stack_light.png') }}" alt="Powered by Strava" height="44">
+      </div>
+    </div>
+  </aside>
+
+  <div class="results">
+    <div class="results-bar border-bottom px-2 pt-2">
+      <div id="sync_status" class="sync-status text-body-secondary mb-2"></div>
+      <div class="d-flex align-items-end justify-content-between gap-2 flex-wrap">
+        <ul class="nav nav-tabs results-tabs border-bottom-0" role="tablist">
+          <li class="nav-item"><button class="nav-link active" type="button" data-tab="map">Map</button></li>
+          <li class="nav-item"><button class="nav-link" type="button" data-tab="list">List <span id="count" class="badge rounded-pill text-bg-secondary"></span></button></li>
+          <li class="nav-item"><button class="nav-link" type="button" data-tab="stats">Stats</button></li>
+        </ul>
+        <div class="small text-body-secondary pb-2 text-end">
+          <span id="status"></span>
+          <span id="status_photos"></span>
+        </div>
+      </div>
+    </div>
+
+    <div id="pane_map" class="results-pane">
+      <div id="map" role="application" aria-label="Map"></div>
+    </div>
+
+    <div id="pane_list" class="results-pane" hidden>
+      <div id="activities" class="list-group list-group-flush activity-list"></div>
+      <p id="no_results" class="text-body-secondary p-3">Choose filters and press Search.</p>
+    </div>
+
+    <div id="pane_stats" class="results-pane p-3" hidden>
+      <h2 class="h6">Totals</h2>
+      <div class="stat-tiles mb-4">
+        <div class="stat-tile"><div class="label">Distance</div><div class="value" id="stats_total_dist">–</div></div>
+        <div class="stat-tile"><div class="label">Elevation gain</div><div class="value" id="stats_total_elevation">–</div></div>
+        <div class="stat-tile"><div class="label">Time</div><div class="value" id="stats_total_time">–</div></div>
+      </div>
+      <h2 class="h6">Per activity</h2>
+      <div class="stat-tiles">
+        <div class="stat-tile"><div class="label">Distance</div><div class="value" id="stats_per_activity_dist">–</div></div>
+        <div class="stat-tile"><div class="label">Elevation gain</div><div class="value" id="stats_per_activity_elevation">–</div></div>
+        <div class="stat-tile"><div class="label">Time</div><div class="value" id="stats_per_activity_time">–</div></div>
+        <div class="stat-tile"><div class="label">Pace</div><div class="value" id="stats_pace">–</div></div>
+        <div class="stat-tile"><div class="label">Speed</div><div class="value" id="stats_speed">–</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/leaflet-encoded/Polyline.encoded.js') }}"></script>
+<script src="{{ url_for('static', filename='sync.js') }}"></script>
 <script>
 
-function display_tab(tabid) {
-  var i, tabcontent, tablinks;
-
-  tabcontent = document.getElementsByClassName("tabcontent");
-  for (i = 0; i < tabcontent.length; i++) {
-    tabcontent[i].style.display = "none";
-  }
-  tablinks = document.getElementsByClassName("tab button");
-  for (i = 0; i < tablinks.length; i++) {
-    tablinks[i].className = tablinks[i].className.replace(" active", "");
-  }
-  document.getElementById(tabid).style.display = "block";
-  document.getElementById("btn " + tabid).className += " active";
-
-  map.invalidateSize();
+function show_tab(name) {
+    for (let button of document.querySelectorAll('.results-tabs [data-tab]')) {
+        button.classList.toggle('active', button.dataset.tab == name);
+    }
+    for (let tab of ['map', 'list', 'stats']) {
+        document.getElementById('pane_' + tab).hidden = (tab != name);
+    }
+    if (name == 'map') {
+        map.invalidateSize();
+    }
 }
 
-function generate_table(table, data) {
-  table.innerHTML = '';
-  for (let element of data) {
-    let row = table.insertRow();
-    for (key of ['anchor', 'type', 'date', 'distance', 'gain']) {
-      let cell = row.insertCell();
-      if (key == 'anchor') {
-        cell.innerHTML = element[key]; // built with escaped values in set_search_cb
-      } else {
-        cell.textContent = element[key];
-      }
+// one entry per activity: the name links to it; date, type, distance, gain
+function render_list(data) {
+    var list = document.getElementById('activities');
+    list.textContent = '';
+    for (let a of data) {
+        var item = document.createElement('a');
+        item.className = 'list-group-item list-group-item-action';
+        item.href = a.link;
+
+        var top = document.createElement('div');
+        top.className = 'd-flex justify-content-between align-items-baseline gap-2';
+        var name = document.createElement('span');
+        name.className = 'name text-truncate';
+        name.textContent = a.name;
+        var date = document.createElement('span');
+        date.className = 'date';
+        date.textContent = a.date;
+        top.append(name, date);
+
+        var details = document.createElement('div');
+        details.className = 'details';
+        details.textContent = [a.type, a.distance, a.gain + ' gain'].join(' · ');
+
+        item.append(top, details);
+        list.appendChild(item);
     }
-  }
+    document.getElementById('no_results').hidden = data.length > 0;
+    document.getElementById('no_results').textContent = 'No activities match.';
 }
 
 function display_stats(stats) {
     for (s of ['total', 'per_activity']) {
         for (m of ['dist', 'elevation', 'time']) {
             id = 'stats_' + s + '_' + m;
-            document.getElementById(id).innerHTML = stats[s][m];
+            document.getElementById(id).textContent = stats[s] ? stats[s][m] : '–';
         }
     }
-    document.getElementById('stats_speed').innerHTML = stats.per_time.speed;
-    document.getElementById('stats_pace').innerHTML = stats.per_dist.pace;
+    document.getElementById('stats_speed').textContent = stats.per_time ? stats.per_time.speed : '–';
+    document.getElementById('stats_pace').textContent = stats.per_dist ? stats.per_dist.pace : '–';
 }
 
 // the bounds of the start points, or null if no activity has one
@@ -126,9 +286,9 @@ function display_tracks(data) {
         var line = L.polyline(
             coordinates,
             {
-                color: 'red',
-                weight: 2,
-                opacity: .7,
+                color: '#fc4c02',
+                weight: 3,
+                opacity: .75,
                 lineJoin: 'round'
             }
         ).addTo(map);
@@ -142,15 +302,16 @@ function display_tracks(data) {
     lines_layer.addTo(map); // make it visible by default
 }
 
+var photo_markers = [];
 var photos_layer = L.layerGroup([]);
 
 function photos_status(status, count)
 {
     if (status == 200)
-        return 'found ' + count + ' photos';
+        return '· ' + count + ' photos';
     if (status == 429)
-        return 'found ' + count + " photos, Strava's request limit is reached: try again in 15 minutes";
-    return 'could not load the photos (error ' + status + ')';
+        return '· ' + count + " photos, Strava's request limit is reached: try again in 15 minutes";
+    return '· could not load the photos (error ' + status + ')';
 }
 
 function display_photos_cb(status, ret, cbdata)
@@ -161,10 +322,10 @@ function display_photos_cb(status, ret, cbdata)
     if (!photos || (status != 200 && status != 429))
         return;
 
-    for (let marker of markers) {
+    for (let marker of photo_markers) {
         map.removeLayer(marker);
     }
-    markers = [];
+    photo_markers = [];
 
     for (let photo of photos) {
         if (photo.latlng == null) continue;
@@ -175,41 +336,41 @@ function display_photos_cb(status, ret, cbdata)
             iconSize: [52, 52],
         });
         var marker = L.marker(photo.latlng, {icon: icon, riseOnHover: true});
-        markers.push(marker);
+        photo_markers.push(marker);
     }
 
     layer_control.removeLayer(photos_layer);
-    photos_layer = L.layerGroup(markers);
+    photos_layer = L.layerGroup(photo_markers);
     layer_control.addOverlay(photos_layer, "Photos");
     photos_layer.addTo(map); // make it visible by default
 }
 
 function set_search_cb(status, ret, data) {
     if (status == 200) {
-	result = ret.results;
-        document.getElementById('status').innerHTML = 'found ' + result.length + ' results';
+        result = ret.results;
+        document.getElementById('status').textContent = result.length + (result.length == 1 ? ' activity' : ' activities');
+        document.getElementById('count').textContent = result.length;
+        document.getElementById('status_photos').textContent = '';
         if (ret.syncing) {
             // activities are being fetched: search again when that's done
             sync.watch();
         }
-        table = document.getElementById('activities');
         for (let a of result) {
             a['anchor'] = "<a href='" + escape_html(a.link) + "'>" + escape_html(a.name) + "</a>";
         }
 
-        generate_table(table, result);
+        render_list(result);
         display_markers(result);
         display_tracks(result);
-
         display_stats(ret.stats);
 
-        csv_activities=""
+        csv_activities = "";
         for (let a of result) {
             csv_activities += a.id.toString() + ',';
         }
         // photos cost strava requests: not for each search while fetching
         if (!ret.syncing && document.getElementById('load_photos').checked) {
-            document.getElementById('status_photos').innerHTML = 'loading photos...';
+            document.getElementById('status_photos').textContent = '· loading photos...';
             async_request('/api/get_photos?get_latlng=true&size=2048&id=' + csv_activities, display_photos_cb, null);
         }
 
@@ -219,7 +380,7 @@ function set_search_cb(status, ret, data) {
 }
 
 function set_search() {
-    all_inputs = document.querySelectorAll('input');
+    all_inputs = document.querySelectorAll('#filters input');
     filter = {};
     for (i = 0; i < all_inputs.length; i++) {
         input = all_inputs[i];
@@ -232,7 +393,12 @@ function set_search() {
     }
     filter['mapbounds'] = map.getBounds();
     async_post_json('/api/set_search', filter, set_search_cb, null);
-    document.getElementById('status').innerHTML = 'searching...';
+    document.getElementById('status').textContent = 'searching...';
+    // on phones the filters cover the results: get them out of the way
+    var panel = bootstrap.Offcanvas.getInstance(document.getElementById('panel'));
+    if (panel) {
+        panel.hide();
+    }
 }
 
 /* save map view in cookie */
@@ -244,59 +410,6 @@ function on_moveend(e){
 }
 
 </script>
-
-{% if athlete.measurement_preference == 'feet' %}
-{%  set unit_elev = 'feet' %}
-{%  set unit_dist = 'miles' %}
-{% else %}
-{%  set unit_elev = 'meters' %}
-{%  set unit_dist = 'km' %}
-{% endif %}
-
-<table class="main">
-<tr>
-<td>Title contains:</td><td colspan='3'><input type='text' size='100' id='title_words'/></td>
-</tr><tr>
-{% for type in ['run', 'ride', 'hike', 'walk'] %}
-<td>{{ type }}:<input type="checkbox" size="20" id="type_{{type}}"></td>
-{% endfor %}
-</tr><tr>
-<td>Date after:</td><td><input type='date' size='50' id='date_after'/></td>
-<td>Date before:</td><td><input type='date' size='50' id='date_before'/></td>
-</tr><tr>
-<td>Distance greater than:</td><td><input type='text' size='5' id='min_dist'/> {{unit_dist}}</td>
-<td>Distance less than:</td><td><input type='text' size='5' id='max_dist'/> {{unit_dist}}</td>
-</tr><tr>
-<td>Elevation greater than:</td><td><input type='text' size='5' id='min_gain'/> {{unit_elev}}</td>
-<td>Elevation less than:</td><td><input type='text' size='5' id='max_gain'/> {{unit_elev}}</td>
-</tr><tr>
-<td>Within map bounds:<input type="checkbox" size="20" id="within_bounds"></td>
-<td>Load photos:<input type="checkbox" size="20" id="load_photos"></td>
-</tr><tr>
-<td><button type="button" onclick="set_search()">Search</button></td>
-<td><p id='status'></p></td>
-<td><p id='status_photos'></p></td>
-</tr><tr>
-<td colspan='4'><p id='sync_status'></p></td>
-</tr>
-</table>
-<script>
-    var sync = sync_widget('sync_status', '/search', set_search);
-</script>
-
-<div class="tab">
-  <button class="tab button" onclick='display_tab("tab list")' id='btn tab list'>List</button>
-  <button class="tab button" onclick='display_tab("tab map")' id='btn tab map'>Map</button>
-  <button class="tab button" onclick='display_tab("tab stats")' id='btn tab stats'>Stats</button>
-</div>
-
-<div id="tab list" class="tabcontent">
-<table class="main" id="activities">
-</table>
-</div>
-
-<div id="tab map" class="tabcontent">
-</div>
 <script>
     var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -312,39 +425,28 @@ function on_moveend(e){
         "Open Topo Map": otm,
     };
 
-    var map = L.map('tab map', layers = [osm, otm]).setView([37.85, -119.55], 13);
+    var map = L.map('map').setView([37.85, -119.55], 13);
     osm.addTo(map);
     layer_control = L.control.layers(baseMaps).addTo(map);
     L.control.scale().addTo(map);
 
-    try {
-        view = JSON.parse(get_cookie("view"));
-        if (view) {
+    // the view saved by on_moveend, if there is one
+    var saved_view = get_cookie("view");
+    if (saved_view) {
+        try {
+            view = JSON.parse(saved_view);
             map.setView(L.latLng(view.lat, view.lng), view.zoom);
+        } catch (error) {
+            console.log(error);
         }
-    } catch (error) {
-        console.log(error);
     }
 
     map.on('moveend', on_moveend);
 
-    display_tab("tab map");
+    for (let button of document.querySelectorAll('.results-tabs [data-tab]')) {
+        button.onclick = () => show_tab(button.dataset.tab);
+    }
+
+    var sync = sync_widget('sync_status', '/search', set_search);
 </script>
-
-<div id="tab stats" class="tabcontent">
-<table class="main" id="stats">
-<tr><td><b>Totals</b></td></tr>
-<tr><td>Distance</td><td id='stats_total_dist'></tr>
-<tr><td>Elevation</td><td id='stats_total_elevation'></tr>
-<tr><td>Time</td><td id='stats_total_time'></tr>
-<tr><td><b>Per Activity</b></td></tr>
-<tr><td>Distance</td><td id='stats_per_activity_dist'></tr>
-<tr><td>Elevation</td><td id='stats_per_activity_elevation'></tr>
-<tr><td>Time</td><td id='stats_per_activity_time'></tr>
-<tr><td><b>Pace</b></td><td id='stats_pace'></tr>
-<tr><td><b>Speed</b></td><td id='stats_speed'></tr>
-</table>
-</div>
-
 {% endblock %}
-

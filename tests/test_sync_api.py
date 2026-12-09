@@ -204,8 +204,8 @@ def test_search_page_starts_the_first_batch(logged_in, strava, athlete_dir):
 
 def test_search_page_has_the_sync_status(logged_in, strava):
     html = logged_in.get("/search").data.decode()
-    assert 'src="static/sync.js"' in html
-    assert "id='sync_status'" in html
+    assert 'src="/static/sync.js"' in html
+    assert 'id="sync_status"' in html
     assert "sync_widget('sync_status', '/search', set_search)" in html
 
 

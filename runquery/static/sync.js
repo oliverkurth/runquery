@@ -65,7 +65,8 @@ function sync_widget(element_id, login_page, on_done) {
 
         var html = escape_html(text);
         for (var b of buttons) {
-            html += ' <button type="button" data-action="' + b[1] + '">' + escape_html(b[0]) + '</button>';
+            var style = (b[1] == 'cancel') ? 'btn-outline-secondary' : 'btn-outline-primary';
+            html += ' <button type="button" class="btn btn-sm ' + style + '" data-action="' + b[1] + '">' + escape_html(b[0]) + '</button>';
         }
         element().innerHTML = html;
         for (var button of element().querySelectorAll('button')) {

@@ -18,7 +18,7 @@ def test_sync_page(logged_in):
     r = logged_in.get("/sync")
     assert r.status_code == 200
     html = r.data.decode()
-    assert 'src="static/sync.js"' in html
+    assert 'src="/static/sync.js"' in html
     assert "sync_widget('sync_status', '/sync', null)" in html
     assert "id='batch_size' value='200'" in html
     assert f"isIntRange(value, 1, {query.MAX_SYNC_COUNT})" in html
