@@ -2,7 +2,7 @@ import pytest
 
 from conftest import Athlete, make_activity, to_model
 from runquery import query
-from stravalib import model
+from stravalib import model, unit_helper
 
 
 def activity(**overrides):
@@ -41,7 +41,7 @@ def test_seconds_to_timestr(seconds, expected):
 def test_run_shows_pace_in_km(ctx):
     # 10 km in 50 min moving, 55 min elapsed
     d = query.activity_dict(Athlete("meters"), activity())
-    assert d['distance'] == "10.00 kilometer"
+    assert d['distance'] == "10.00 km"
     assert d['speed'] == "5:00 /km"
     assert d['elapsed_speed'] == "5:30 /km"
 
@@ -55,7 +55,7 @@ def test_run_shows_pace_in_miles(ctx):
 @pytest.mark.parametrize("ride_type", sorted(query.RIDE_TYPES))
 def test_ride_types_show_speed(ctx, ride_type):
     d = query.activity_dict(Athlete("meters"), activity(type=ride_type))
-    assert d['speed'] == "12.00 kilometer / hour"
+    assert d['speed'] == "12.00 km/h"
 
 
 @pytest.mark.parametrize("pref", ["meters", "feet"])
@@ -87,10 +87,10 @@ def stats(pref, activities):
 
 def test_stats(ctx):
     s = stats("meters", [activity(id=1), activity(id=2)])
-    assert s['total'] == {'dist': "20.00 kilometer", 'elevation': "100 meter", 'time': "1:50:00"}
+    assert s['total'] == {'dist': "20.00 km", 'elevation': "100 m", 'time': "1:50:00"}
     assert s['per_activity']['time'] == "0:55:00"
     assert s['per_dist']['pace'] == "5:30 /km"
-    assert s['per_time']['speed'] == "10.91 kilometer / hour"
+    assert s['per_time']['speed'] == "10.91 km/h"
 
 
 def test_stats_in_miles(ctx):
@@ -100,10 +100,22 @@ def test_stats_in_miles(ctx):
 def test_stats_zero_distance(ctx):
     s = stats("meters", [activity(type="WeightTraining", distance=0.0, start_latlng=None)])
     assert s['per_dist']['pace'] == "-"
-    assert s['per_time']['speed'] == "0.00 kilometer / hour"
+    assert s['per_time']['speed'] == "0.00 km/h"
 
 
 def test_stats_zero_distance_and_time(ctx):
     s = stats("meters", [activity(distance=0.0, elapsed_time=0)])
     assert s['per_dist']['pace'] == "-"
     assert s['per_time']['speed'] == "-"
+
+
+@pytest.mark.parametrize("quantity, digits, expected", [
+    (unit_helper.kilometers(7.172), 2, "7.17 km"),
+    (unit_helper.meters(43.4), 0, "43 m"),
+    (unit_helper.kph(12.0), 2, "12.00 km/h"),
+    (unit_helper.miles(6.214), 2, "6.21 mi"),
+    (unit_helper.feet(164.0), 0, "164 ft"),
+    (unit_helper.mph(17.9), 2, "17.90 mph"),
+])
+def test_short_units(quantity, digits, expected):
+    assert query.short(quantity, digits) == expected

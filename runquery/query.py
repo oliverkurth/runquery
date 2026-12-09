@@ -502,18 +502,22 @@ def _pace_str(minutes, unit):
     total = int(round(minutes * 60))
     return f"{total // 60}:{total % 60:02d} /{unit}"
 
+def short(quantity, digits):
+    """ a quantity with short units: 7.17 km, 43 m, 12.00 km/h, 11.18 mph """
+    return f"{quantity:.{digits}f~P}".replace("mi/h", "mph")
+
 def activity_dict(athlete, a):
     unit_mph = unit_helper.UnitConverter("mile/hour")
 
     distance_m = distance_of(a)
     elapsed_time = elapsed_of(a)
     if athlete.measurement_preference == "feet":
-        distance = f"{unit_helper.miles(distance_m):.2f}"
-        gain = f"{unit_helper.feet(gain_of(a)):.0f}"
+        distance = short(unit_helper.miles(distance_m), 2)
+        gain = short(unit_helper.feet(gain_of(a)), 0)
         if is_ride(a):
             try:
-                speed = f"{unit_helper.mph(speed_of(a)):.2f}"
-                elapsed_speed = f"{unit_helper.mph(distance_m/elapsed_time):.2f}"
+                speed = short(unit_helper.mph(speed_of(a)), 2)
+                elapsed_speed = short(unit_helper.mph(distance_m/elapsed_time), 2)
             except ZeroDivisionError:
                 speed = "NaN"
                 elapsed_speed = "NaN"
@@ -525,12 +529,12 @@ def activity_dict(athlete, a):
                 speed = "NaN"
                 elapsed_speed = "NaN"
     else:
-        distance = f"{unit_helper.kilometers(distance_m):.2f}"
-        gain = f"{unit_helper.meters(gain_of(a)):.0f}"
+        distance = short(unit_helper.kilometers(distance_m), 2)
+        gain = short(unit_helper.meters(gain_of(a)), 0)
         if is_ride(a):
             try:
-                speed = f"{unit_helper.kph(speed_of(a)):.2f}"
-                elapsed_speed = f"{unit_helper.kph(distance_m/elapsed_time):.2f}"
+                speed = short(unit_helper.kph(speed_of(a)), 2)
+                elapsed_speed = short(unit_helper.kph(distance_m/elapsed_time), 2)
             except ZeroDivisionError:
                 speed = "NaN"
                 elapsed_speed = "NaN"
@@ -730,14 +734,14 @@ def stats_localize(athlete, stats):
     sdict = {}
 
     sdict_total = {}
-    sdict_total['dist'] = f"{ath_units['dist'](stats['total']['dist']):.2f}"
-    sdict_total['elevation'] = f"{ath_units['elevation'](stats['total']['elevation']):.0f}"
+    sdict_total['dist'] = short(ath_units['dist'](stats['total']['dist']), 2)
+    sdict_total['elevation'] = short(ath_units['elevation'](stats['total']['elevation']), 0)
     sdict_total['time'] = _seconds_to_timestr(stats['total']['time'])
     sdict['total'] = sdict_total
 
     sdict_per_activity = {}
-    sdict_per_activity['dist'] = f"{ath_units['dist'](stats['per_activity']['dist']):.2f}"
-    sdict_per_activity['elevation'] = f"{ath_units['elevation'](stats['per_activity']['elevation']):.0f}"
+    sdict_per_activity['dist'] = short(ath_units['dist'](stats['per_activity']['dist']), 2)
+    sdict_per_activity['elevation'] = short(ath_units['elevation'](stats['per_activity']['elevation']), 0)
     sdict_per_activity['time'] = _seconds_to_timestr(stats['per_activity']['time'])
     sdict['per_activity'] = sdict_per_activity
 
@@ -745,7 +749,7 @@ def stats_localize(athlete, stats):
     if stats['per_time'] is None:
         sdict_per_time['speed'] = "-"
     else:
-        sdict_per_time['speed'] = f"{ath_units['speed'](stats['per_time']['dist']):.2f}"
+        sdict_per_time['speed'] = short(ath_units['speed'](stats['per_time']['dist']), 2)
     sdict['per_time'] = sdict_per_time
 
     sdict_per_dist = {}
