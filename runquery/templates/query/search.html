@@ -13,6 +13,7 @@
 {% block content %}
 
 <script src="static/functions.js" type="text/javascript"></script>
+<script src="static/sync.js" type="text/javascript"></script>
 <script>
 
 function display_tab(tabid) {
@@ -165,17 +166,13 @@ function display_photos_cb(status, photos, cbdata)
     photos_layer.addTo(map); // make it visible by default
 }
 
-var research_timer = null;
-
 function set_search_cb(status, ret, data) {
     if (status == 200) {
 	result = ret.results;
         document.getElementById('status').innerHTML = 'found ' + result.length + ' results';
         if (ret.syncing) {
-            // activities are being fetched in the background: search again soon
-            document.getElementById('status').innerHTML += ', loading activities from Strava...';
-            clearTimeout(research_timer);
-            research_timer = setTimeout(set_search, 3000);
+            // activities are being fetched: search again when that's done
+            sync.watch();
         }
         table = document.getElementById('activities');
         for (let a of result) {
@@ -261,8 +258,13 @@ function on_moveend(e){
 <td><button type="button" onclick="set_search()">Search</button></td>
 <td><p id='status'></p></td>
 <td><p id='status_photos'></p></td>
+</tr><tr>
+<td colspan='4'><p id='sync_status'></p></td>
 </tr>
 </table>
+<script>
+    var sync = sync_widget('sync_status', '/search', set_search);
+</script>
 
 <div class="tab">
   <button class="tab button" onclick='display_tab("tab list")' id='btn tab list'>List</button>

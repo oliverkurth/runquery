@@ -24,11 +24,6 @@ def create_app(test_config=None):
     if 'SERVER_NAME' in os.environ:
         app.config['SERVER_NAME'] = os.environ['SERVER_NAME']
 
-    # DEBUG_MODE limits syncs to the latest 200 activities
-    if os.environ.get('DEBUG_MODE', "").lower() in ("1", "true", "yes"):
-        app.config['DEBUG_MODE'] = True
-        print("debug mode is on, syncing at most 200 activities")
-
     # how many activities a batch fetches: the first sync of a new user,
     # and each "load more"
     app.config['SYNC_BATCH_SIZE'] = int(os.environ.get('SYNC_BATCH_SIZE', "100"))

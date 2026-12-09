@@ -17,7 +17,6 @@ USER 1000
 ENV FLASK_APP runquery
 ENV FLASK_ENV development
 ENV INSTANCE_DIR ./instance
-ENV DEBUG_MODE TRUE
 
 CMD [ "python3", "-m", "flask", "run", "-h", "0.0.0.0", "-p", "8282"]
 

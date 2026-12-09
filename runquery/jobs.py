@@ -12,6 +12,7 @@ Each athlete has at most one job, in job.json in the athlete's directory:
   started    whether the job has run a step (resync resets the state then)
   queued_at  when it was queued
   error      why it stopped, or None while it runs
+  failed_at  when it stopped, if it failed
 
 A job runs outside any request, so it can't use the session: while one is
 queued, the athlete's Strava token is kept in token.json (mode 0600). It is
@@ -309,6 +310,7 @@ class Worker:
     def fail(self, adir, job, error):
         print(f"{adir}: {job['kind']} job failed: {error}")
         job['error'] = error
+        job['failed_at'] = time.time()
         save_job(adir, job)
         if error == "unauthorized":
             delete_token(adir)

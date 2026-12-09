@@ -210,7 +210,7 @@ def test_activity_name_is_escaped(logged_in, strava):
 
 # --- CSRF: write actions need POST ---------------------------------------------
 
-@pytest.mark.parametrize("url", ["/api/sync_activities?all=true", "/api/delete_athlete"])
+@pytest.mark.parametrize("url", ["/api/sync?kind=resync", "/api/sync_cancel", "/api/delete_athlete"])
 def test_write_endpoints_reject_get(logged_in, url):
     assert logged_in.get(url).status_code == 405
 

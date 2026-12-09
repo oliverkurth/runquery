@@ -17,7 +17,7 @@ function sync_cb(status, result, data){
 }
 
 function sync_activities(sync_all){
-    async_post_json('/api/sync_activities', {'all': sync_all}, sync_cb, sync_all ? 'sync_all_status' : 'sync_recent_status');
+    async_post_json('/api/sync', {'kind': sync_all ? 'resync' : 'newer'}, sync_cb, sync_all ? 'sync_all_status' : 'sync_recent_status');
 }
 
 function delete_athlete(){

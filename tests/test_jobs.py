@@ -317,7 +317,7 @@ def test_session_takes_over_a_renewed_token(logged_in, strava, athlete_dir):
 def test_session_shares_its_renewed_token(logged_in, strava, athlete_dir):
     add_activities(strava, 300)
     search(logged_in)
-    logged_in.post("/api/sync_activities", json={'all': True})
+    logged_in.post("/api/sync", json={'kind': "resync"})
     with logged_in.session_transaction() as sess:
         sess['token_struct'] = dict(sess['token_struct'], expires_at=int(time.time()) - 10)
     jobs.save_token(str(athlete_dir), dict(jobs.load_token(str(athlete_dir)), expires_at=int(time.time()) - 10))

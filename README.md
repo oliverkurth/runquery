@@ -25,8 +25,9 @@ If the app is served over HTTPS, also set `SESSION_COOKIE_SECURE=true`.
 This keeps browsers from ever sending the session cookie over plain HTTP.
 Leave it unset for plain HTTP, or logins won't stick.
 
-A new user's first search fetches only their newest activities, 100 by
-default. Set `SYNC_BATCH_SIZE` to change that number.
+After logging in, a new user gets only their newest activities, 100 by
+default. The search page shows how many are loaded, with buttons to load
+the next 100 or all of them. Set `SYNC_BATCH_SIZE` to change that number.
 
 Activities are fetched in the background, by a worker thread in the app.
 Under uwsgi this needs `--enable-threads`. When the app runs in several
@@ -42,10 +43,6 @@ kept in `token.json` in the athlete's directory in the instance
 directory, readable only by the app.
 
 ## For development
-
-`Dockerfile.flask` sets `DEBUG_MODE=TRUE`, which limits "Refresh all
-activities" to the latest 200. Leave `DEBUG_MODE` unset, or set it to
-`false`, to fetch all of them.
 
 `docker build -t runquery-flask -f Dockerfile.flask .`
 

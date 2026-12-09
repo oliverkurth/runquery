@@ -263,12 +263,29 @@ def queue_job(athlete, kind, count=None, replace=False):
     return jobs.enqueue(current_app.instance_path, athlete.id, kind,
                         session['token_struct'], count=count, replace=replace)
 
+# a search tries a failed fetch again after this many seconds
+RETRY_FAILED_AFTER = 3600
+
 def queue_refresh(athlete, force=False):
     """ queue what a search needs: the first batch for a new athlete, or
         new activities. Returns the athlete's job, or None. """
     job = jobs.load_job(athlete_path(athlete.id))
     if jobs.is_active(job):
         return job
+    if job is not None:
+        if time.time() - job.get('failed_at', 0) < RETRY_FAILED_AFTER:
+            # the failure is shown until the user dismisses it or starts
+            # another fetch; searching again shouldn't repeat it right away
+            return job
+        # finish what failed. A resync that started has reset the state:
+        # going on with older activities continues it.
+        kind = job['kind']
+        if kind == "resync" and job.get('started'):
+            kind = "older"
+        count = None
+        if job['count'] is not None:
+            count = max(1, job['count'] - job['done'])
+        return queue_job(athlete, kind, count=count)
     needed = sync.refresh_needed(athlete_path(athlete.id),
                                  current_app.config['SYNC_BATCH_SIZE'], force=force)
     if needed is None:
@@ -276,11 +293,52 @@ def queue_refresh(athlete, force=False):
     kind, count = needed
     return queue_job(athlete, kind, count=count)
 
-def queue_resync(athlete):
-    count = None
-    if current_app.config.get('DEBUG_MODE'):
-        count = 200
-    return queue_job(athlete, "resync", count=count, replace=True)
+# most activities one "load more" may ask for
+MAX_SYNC_COUNT = 100000
+
+def parse_sync_request(body):
+    """ the job a user asked for in POST /api/sync, as (kind, count), or
+        None if the request is invalid """
+    if not isinstance(body, dict):
+        return None
+    kind = body.get('kind')
+    count = body.get('count')
+    if kind not in jobs.KINDS:
+        return None
+    if kind != "older":
+        return (kind, None) if count is None else None
+    if count is None:
+        return (kind, None)
+    # bool is an int in python
+    if type(count) is not int or not 1 <= count <= MAX_SYNC_COUNT:
+        return None
+    return (kind, count)
+
+def day_of(seconds):
+    if seconds is None:
+        return None
+    return sync.from_epoch(seconds).strftime("%Y-%m-%d")
+
+def sync_status(athlete):
+    adir = athlete_path(athlete.id)
+    state = sync.load_state(adir)
+    job = jobs.load_job(adir)
+    paused_until = None
+    if jobs.is_active(job):
+        wait = ratelimit.Budget(current_app.instance_path).wait()
+        if wait > 0:
+            paused_until = int(time.time() + wait)
+    if job is not None:
+        job = {k: job.get(k) for k in ('kind', 'count', 'done', 'error')}
+    return {
+        'count': len(get_saved_activity_ids(athlete)),
+        'newest': day_of(state['newest']),
+        'oldest': day_of(state['oldest']),
+        'reached_end': state['reached_end'],
+        'job': job,
+        'paused_until': paused_until,
+        'batch_size': current_app.config['SYNC_BATCH_SIZE'],
+    }
 
 def make_worker(instance_path):
     return jobs.Worker(instance_path,
@@ -678,16 +736,42 @@ def stats_localize(athlete, stats):
 
     return sdict
 
-@bp.route("/api/sync_activities", methods=["POST"])
-def api_sync_activities():
-    sync_all = (request.get_json(silent=True) or {}).get("all") is True
+@bp.route("/api/sync", methods=["POST"])
+def api_sync():
+    """ start fetching: {"kind": "older", "count": 100} for the next 100,
+        {"kind": "older"} for all, {"kind": "newer"} for new ones, or
+        {"kind": "resync"} to fetch the list again. It replaces a job
+        that is running. """
+    wanted = parse_sync_request(request.get_json(silent=True))
+    if wanted is None:
+        return json.dumps({'error' : "invalid request"}), 400
+    kind, count = wanted
     try:
         client, athlete = create_context()
-        if sync_all:
-            queue_resync(athlete)
-        else:
-            queue_refresh(athlete, force=True)
-        return json.dumps({'success':"ok"})
+        if kind == "newer":
+            # with nothing fetched yet, that's the first batch
+            kind, count = sync.refresh_needed(athlete_path(athlete.id),
+                                              current_app.config['SYNC_BATCH_SIZE'], force=True)
+        queue_job(athlete, kind, count=count, replace=True)
+        return json.dumps(sync_status(athlete))
+    except (NoToken, AccessUnauthorized):
+        return json.dumps({'error' : "unauthorized"}), 401
+
+@bp.route("/api/sync_cancel", methods=["POST"])
+def api_sync_cancel():
+    """ stop the running job, or forget the one that failed """
+    try:
+        client, athlete = create_context()
+        jobs.cancel(current_app.instance_path, athlete.id)
+        return json.dumps(sync_status(athlete))
+    except (NoToken, AccessUnauthorized):
+        return json.dumps({'error' : "unauthorized"}), 401
+
+@bp.route("/api/sync_status")
+def api_sync_status():
+    try:
+        client, athlete = create_context()
+        return json.dumps(sync_status(athlete))
     except (NoToken, AccessUnauthorized):
         return json.dumps({'error' : "unauthorized"}), 401
 
@@ -912,6 +996,8 @@ def api_get_photos():
 def show_search():
     try:
         client, athlete = create_context()
+        # a new user's first batch starts right after login, which lands here
+        queue_refresh(athlete)
         return render_template("query/search.html",
                                athlete=athlete, menu=main_menu, active_name="search")
     except (NoToken, AccessUnauthorized):
