@@ -35,7 +35,7 @@ os.environ.setdefault('SILENCE_TOKEN_WARNINGS', "true")
 bp = Blueprint("query", __name__)
 
 main_menu = [
-        {'name' : "settings", 'link' : "/settings", 'label' : "Settings"},
+        {'name' : "sync", 'link' : "/sync", 'label' : "Sync"},
         {'name' : "search", 'link' : "/search", 'label' : "Search"},
 ]
 
@@ -593,16 +593,21 @@ def show_login():
     page = local_page(request.args.get('page'))
     return strava_login(page=page)
 
-@bp.route("/settings")
-def show_settings():
+@bp.route("/sync")
+def show_sync():
     try:
         client, athlete = create_context()
         return render_template(
-                               "query/settings.html", a=athlete,
+                               "query/sync.html", a=athlete,
                                batch_size=batch_size_of(athlete), max_batch_size=MAX_SYNC_COUNT,
-                               menu=main_menu, active_name="settings")
+                               menu=main_menu, active_name="sync")
     except (NoToken, AccessUnauthorized):
-        return strava_login(page="/settings")
+        return strava_login(page="/sync")
+
+# the sync page was called settings before
+@bp.route("/settings")
+def show_settings():
+    return redirect(url_for("query.show_sync"), code=301)
 
 def load_detailed_activity(client, athlete, id):
     athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))

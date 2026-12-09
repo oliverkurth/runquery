@@ -226,8 +226,8 @@ class IdCollector(HTMLParser):
         self.ids.update(v for k, v in attrs if k == "id")
 
 
-def test_settings_page_has_status_cells_for_its_scripts(logged_in):
-    html = logged_in.get("/settings").data.decode()
+def test_sync_page_has_status_cells_for_its_scripts(logged_in):
+    html = logged_in.get("/sync").data.decode()
     parser = IdCollector()
     parser.feed(html)
     used = set(re.findall(r"'(\w+_status)'", html))

@@ -70,7 +70,7 @@ def test_unknown_activity_is_404(logged_in):
 
 def test_activity_page_makes_one_strava_call(logged_in, strava):
     strava.add_activity(id=21)
-    logged_in.get("/settings")   # fetches and caches the athlete
+    logged_in.get("/sync")   # fetches and caches the athlete
     strava.calls.clear()
     logged_in.get("/activity?id=21")
     assert [c[0] for c in strava.calls] == ["get_activity"]
@@ -80,30 +80,30 @@ def test_activity_page_makes_one_strava_call(logged_in, strava):
 
 def test_athlete_is_fetched_once(logged_in, strava):
     for _ in range(3):
-        assert logged_in.get("/settings").status_code == 200
+        assert logged_in.get("/sync").status_code == 200
     assert len(strava.calls_of("get_athlete")) == 1
 
 
 def test_stale_athlete_is_fetched_again(logged_in, strava, athlete_dir):
-    logged_in.get("/settings")
+    logged_in.get("/sync")
     old = time.time() - query.ATHLETE_MAX_AGE - 60
     os.utime(athlete_dir / "athlete.json", (old, old))
-    logged_in.get("/settings")
+    logged_in.get("/sync")
     assert len(strava.calls_of("get_athlete")) == 2
 
 
 def test_new_login_fetches_athlete_again(logged_in, strava):
-    logged_in.get("/settings")
+    logged_in.get("/sync")
     strava.athlete['id'] = ATHLETE_ID + 1
     log_in(logged_in)
-    logged_in.get("/settings")
+    logged_in.get("/sync")
     assert len(strava.calls_of("get_athlete")) == 2
     with logged_in.session_transaction() as s:
         assert s['athlete_id'] == ATHLETE_ID + 1
 
 
 def test_cached_athlete_keeps_preferences(app, logged_in):
-    logged_in.get("/settings")
+    logged_in.get("/sync")
     with app.app_context():
         athlete = query.load_cached_athlete(ATHLETE_ID)
     assert athlete.id == ATHLETE_ID

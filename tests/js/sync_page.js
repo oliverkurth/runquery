@@ -1,4 +1,4 @@
-// Runs the inline script of the rendered settings page, given as a file
+// Runs the inline script of the rendered sync page, given as a file
 // (tests/test_js.py renders the page), against a fake page and server.
 
 const assert = require('node:assert');
@@ -61,7 +61,7 @@ tests['saving when logged out goes to the login'] = () => {
     const page = make_page('25');
     page.context.save_batch_size();
     page.answer(401, {error: 'unauthorized'});
-    assert.strictEqual(page.location.href, '/login?page=/settings');
+    assert.strictEqual(page.location.href, '/login?page=/sync');
 };
 
 tests['a server error is shown'] = () => {

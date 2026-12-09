@@ -58,13 +58,13 @@ Sessions, including the Strava tokens, are stored on the server in
 random session id.
 
 After logging in, a new user gets only their newest activities, 200 by
-default. The search and settings pages show how many are loaded, with
+default. The Search and Sync pages show how many are loaded, with
 buttons to load the next 200 or all of them. Users can change that number
-in their settings; `SYNC_BATCH_SIZE` sets the default.
+on the Sync page; `SYNC_BATCH_SIZE` sets the default.
 
 New activities are looked for when a user searches, at most once an hour.
 Changes made on Strava to older activities, and activities deleted there,
-are picked up with "Load everything again" in the settings.
+are picked up with "Load everything again" on the Sync page.
 
 Activities are fetched in the background, by a worker thread in the app.
 When the app runs in several processes, only one of them runs the worker.

@@ -20,7 +20,7 @@ def test_js(script):
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 @pytest.mark.parametrize("url, runner, function", [
-    ("/settings", "settings_page.js", "function save_batch_size()"),
+    ("/sync", "sync_page.js", "function save_batch_size()"),
     ("/search", "search_page.js", "function display_tracks(data)"),
 ])
 def test_page_script(logged_in, tmp_path, url, runner, function):

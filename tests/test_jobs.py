@@ -308,7 +308,7 @@ def test_session_takes_over_a_renewed_token(logged_in, strava, athlete_dir):
     search(logged_in)
     # a job renewed the token, and finished
     jobs.save_token(str(athlete_dir), token(expires_in=7 * 3600, access="from-worker"))
-    logged_in.get("/settings")
+    logged_in.get("/sync")
     with logged_in.session_transaction() as sess:
         assert sess['token_struct']['access_token'] == "from-worker"
     assert not (athlete_dir / "token.json").exists()
@@ -321,7 +321,7 @@ def test_session_shares_its_renewed_token(logged_in, strava, athlete_dir):
     with logged_in.session_transaction() as sess:
         sess['token_struct'] = dict(sess['token_struct'], expires_at=int(time.time()) - 10)
     jobs.save_token(str(athlete_dir), dict(jobs.load_token(str(athlete_dir)), expires_at=int(time.time()) - 10))
-    logged_in.get("/settings")
+    logged_in.get("/sync")
     assert strava.calls_of("refresh_access_token")
     with logged_in.session_transaction() as sess:
         renewed = sess['token_struct']['expires_at']

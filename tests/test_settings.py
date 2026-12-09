@@ -14,18 +14,18 @@ def set_batch_size(client, value):
     return client.post("/api/settings", json={'batch_size': value})
 
 
-def test_settings_page(logged_in):
-    r = logged_in.get("/settings")
+def test_sync_page(logged_in):
+    r = logged_in.get("/sync")
     assert r.status_code == 200
     html = r.data.decode()
     assert 'src="static/sync.js"' in html
-    assert "sync_widget('sync_status', '/settings', null)" in html
+    assert "sync_widget('sync_status', '/sync', null)" in html
     assert "id='batch_size' value='200'" in html
     assert f"isIntRange(value, 1, {query.MAX_SYNC_COUNT})" in html
 
 
-def test_settings_page_requires_login(client):
-    r = client.get("/settings")
+def test_sync_page_requires_login(client):
+    r = client.get("/sync")
     assert r.status_code == 302
     assert "strava.com" in r.headers['Location']
 
@@ -36,7 +36,7 @@ def test_set_batch_size(logged_in, athlete_dir):
     assert json.loads(r.data) == {'batch_size': 25}
     assert json.loads((athlete_dir / "settings.json").read_text()) == {'batch_size': 25}
     assert status(logged_in)['batch_size'] == 25
-    assert "id='batch_size' value='25'" in logged_in.get("/settings").data.decode()
+    assert "id='batch_size' value='25'" in logged_in.get("/sync").data.decode()
 
 
 @pytest.mark.parametrize("value", [0, -1, query.MAX_SYNC_COUNT + 1, "25", 2.5, True, None])
@@ -88,3 +88,9 @@ def test_delete_athlete_removes_settings(logged_in, athlete_dir):
     set_batch_size(logged_in, 25)
     logged_in.post("/api/delete_athlete", json={})
     assert status(logged_in)['batch_size'] == 200
+
+
+def test_settings_page_moved_to_sync(logged_in):
+    r = logged_in.get("/settings")
+    assert r.status_code == 301
+    assert r.headers['Location'] == "/sync"

@@ -9,7 +9,7 @@
 <script>
 function show_result(element_id, status, text) {
     if (status == 401) {
-        window.location.href = '/login?page=/settings';
+        window.location.href = '/login?page=/sync';
     } else if (status == 200) {
         document.getElementById(element_id).innerHTML = escape_html(text);
     } else {
@@ -77,6 +77,6 @@ function delete_athlete() {
 
 </table>
 <script>
-    var sync = sync_widget('sync_status', '/settings', null);
+    var sync = sync_widget('sync_status', '/sync', null);
 </script>
 {% endblock %}

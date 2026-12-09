@@ -58,7 +58,7 @@ def test_is_activity_id(value, expected):
     ("javascript:alert(1)", "/search"),
     ("", "/search"),
     (None, "/search"),
-    ("/settings", "/settings"),
+    ("/sync", "/sync"),
     ("/activity?id=5", "/activity?id=5"),
 ])
 def test_local_page(page, expected):
@@ -68,7 +68,7 @@ def test_local_page(page, expected):
 @pytest.mark.parametrize("page, expected", [
     ("https://evil.example", "/search"),
     ("//evil.example", "/search"),
-    ("/settings", "/settings"),
+    ("/sync", "/sync"),
 ])
 def test_login_redirects_only_to_local_pages(client, page, expected):
     r = log_in(client, page)
@@ -155,18 +155,18 @@ def test_session_id_changes_on_login(app, client):
     # the id from before login doesn't give access
     other = app.test_client()
     other.set_cookie("session", before)
-    r = other.get("/settings")
+    r = other.get("/sync")
     assert r.status_code == 302
     assert r.headers['Location'].startswith("https://www.strava.com/oauth/authorize")
 
 
 def test_logged_in_session_works(logged_in):
-    assert logged_in.get("/settings").status_code == 200
+    assert logged_in.get("/sync").status_code == 200
 
 
 def test_unknown_session_id_is_not_logged_in(client):
     client.set_cookie("session", "x" * 43)
-    assert client.get("/settings").status_code == 302
+    assert client.get("/sync").status_code == 302
 
 
 def test_session_cookie_flags(client):
@@ -192,7 +192,7 @@ def test_token_refresh_does_not_log_tokens(logged_in, strava, capsys):
         token = dict(s['token_struct'])
         token['expires_at'] = time.time() - 10
         s['token_struct'] = token
-    assert logged_in.get("/settings").status_code == 200
+    assert logged_in.get("/sync").status_code == 200
     assert strava.calls_of("refresh_access_token")
     out = capsys.readouterr().out
     assert ACCESS_TOKEN not in out and REFRESH_TOKEN not in out
@@ -229,14 +229,14 @@ def test_logout_ends_session(logged_in, instance_dir):
     stored = b"".join(p.read_bytes() for p in (instance_dir / "sessions").iterdir())
     assert ACCESS_TOKEN.encode() not in stored
     logged_in.set_cookie('session', sid)
-    r = logged_in.get("/settings")
+    r = logged_in.get("/sync")
     assert r.status_code == 302
     assert r.headers['Location'].startswith("https://www.strava.com/oauth/authorize")
 
 
 def test_logout_needs_post(logged_in):
     assert logged_in.get("/logout").status_code == 405
-    assert logged_in.get("/settings").status_code == 200
+    assert logged_in.get("/sync").status_code == 200
 
 
 def test_logout_when_logged_out(client):
@@ -246,4 +246,4 @@ def test_logout_when_logged_out(client):
 def test_logout_button_only_when_logged_in(client):
     assert b'action="/logout"' not in client.get("/").data
     log_in(client)
-    assert b'action="/logout"' in client.get("/settings").data
+    assert b'action="/logout"' in client.get("/sync").data
