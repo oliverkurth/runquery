@@ -366,6 +366,11 @@ def start_worker():
     # process, not in the master that forks them
     jobs.start_worker(make_worker(current_app.instance_path))
 
+def load_saved_activity(athlete, id):
+    athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
+    with open(os.path.join(athlete_dir, "activities", f"{id}.json"), "r") as f:
+        return stravalib.model.SummaryActivity.model_validate(json.load(f))
+
 def load_activities(client, athlete, num=25, start=0):
     athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
     activities_dir = os.path.join(athlete_dir, "activities")
@@ -1015,15 +1020,28 @@ def api_get_photos():
             if not int(id) in all_ids:
                 continue
 
-            refresh_photos(client, athlete, id, size=size)
-            photos = load_photos(client, athlete, id, size=size)
+            # the saved summary says if there are photos: asking strava
+            # about each activity would use up the rate limit
+            activity = load_saved_activity(athlete, id)
+            if activity.total_photo_count == 0:
+                continue
 
-            streams = None
-            if get_latlng:
-                refresh_streams(client, athlete, id)
-                streams = load_streams(client, athlete, id)
+            try:
+                refresh_photos(client, athlete, id, size=size)
+                photos = load_photos(client, athlete, id, size=size)
 
-            activity = load_detailed_activity(client, athlete, id)
+                streams = None
+                if get_latlng and photos:
+                    refresh_streams(client, athlete, id)
+                    streams = load_streams(client, athlete, id)
+            except stravalib.exc.Fault as e:
+                if e.response is None or e.response.status_code != 429:
+                    raise
+                # too many requests: the photos so far, and background
+                # work pauses until the limit resets
+                ratelimit.Budget(current_app.instance_path).exceeded()
+                return json.dumps({'error': "rate limit", 'photos': photo_list}), 429
+
             photo_list += get_photos_from_activity(activity, streams, photos, get_latlng)
 
         return json.dumps(photo_list)

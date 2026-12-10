@@ -144,13 +144,22 @@ function display_tracks(data) {
 
 var photos_layer = L.layerGroup([]);
 
-function display_photos_cb(status, photos, cbdata)
+function photos_status(status, count)
 {
-    if (status!= 200) {
-        console.log("got status " + status);
-    }
+    if (status == 200)
+        return 'found ' + count + ' photos';
+    if (status == 429)
+        return 'found ' + count + " photos, Strava's request limit is reached: try again in 15 minutes";
+    return 'could not load the photos (error ' + status + ')';
+}
 
-    document.getElementById('status_photos').innerHTML = 'found ' + photos.length + ' photos';
+function display_photos_cb(status, ret, cbdata)
+{
+    // on 429 (too many requests) the photos found until then
+    var photos = status == 429 ? ret.photos : ret;
+    document.getElementById('status_photos').textContent = photos_status(status, photos ? photos.length : 0);
+    if (!photos || (status != 200 && status != 429))
+        return;
 
     for (let marker of markers) {
         map.removeLayer(marker);

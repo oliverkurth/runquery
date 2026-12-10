@@ -41,8 +41,9 @@ var photos_layer = L.layerGroup([]);
 
 function display_photos_cb(status, photos, cbdata)
 {
-    if (status!= 200) {
+    if (status != 200) {
         console.log("got status " + status);
+        return;
     }
 
     for (let marker of markers) {
@@ -81,8 +82,9 @@ function getItemElement() {
 
 function display_photos_grid_cb(status, photos, cbdata)
 {
-    if (status!= 200) {
+    if (status != 200) {
         console.log("got status " + status);
+        return;
     }
 
     var elems = [];

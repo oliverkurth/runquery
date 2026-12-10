@@ -81,6 +81,13 @@ tests['no results: no error'] = () => {
     assert.strictEqual(map.fitted.length, 0);
 };
 
+tests['the photo status tells when Strava refused'] = () => {
+    const {context} = make_page();
+    assert.strictEqual(context.photos_status(200, 3), 'found 3 photos');
+    assert.match(context.photos_status(429, 2), /^found 2 photos, Strava's request limit is reached/);
+    assert.strictEqual(context.photos_status(500, 0), 'could not load the photos (error 500)');
+};
+
 let failed = 0;
 for (const [name, test] of Object.entries(tests)) {
     try {

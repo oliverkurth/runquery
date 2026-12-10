@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import os
 from html.parser import HTMLParser
 import re
 
@@ -247,3 +248,28 @@ def test_index_redirects_to_search_when_logged_in(logged_in):
 
 def test_search_page(logged_in):
     assert logged_in.get("/search").status_code == 200
+
+
+def test_get_photos_skips_activities_without_photos(logged_in, strava, athlete_dir):
+    """ the summary has the photo count: no strava requests for activities
+        without photos """
+    d = make_activity(id=32, total_photo_count=0)
+    strava.activities[32] = d
+    save_cached_activity(athlete_dir, d)
+    r = logged_in.get("/api/get_photos?get_latlng=true&size=2048&id=32")
+    assert json.loads(r.data) == []
+    assert strava.requests == 0
+
+
+def test_get_photos_stops_at_the_rate_limit(logged_in, strava, athlete_dir, activity_with_photo):
+    d = make_activity(id=33, total_photo_count=1)
+    strava.activities[33] = d
+    save_cached_activity(athlete_dir, d)
+    strava.photos[33] = [make_photo(unique_id="photo-2")]
+    logged_in.get("/api/get_photos?get_latlng=false&size=2048&id=31")
+    strava.too_many = True
+    r = logged_in.get("/api/get_photos?get_latlng=false&size=2048&id=31,33")
+    assert r.status_code == 429
+    # the photos saved before, and background work pauses
+    assert [p['unique_id'] for p in json.loads(r.data)['photos']] == ["photo-1"]
+    assert json.load(open(os.path.join(logged_in.application.instance_path, "ratelimit.json")))['blocked_until'] > 0
