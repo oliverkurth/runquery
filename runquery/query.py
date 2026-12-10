@@ -1017,9 +1017,8 @@ def photo_image(photo, size):
 def get_photos_from_activity(activity, streams, photos, get_latlng, size=None):
     photo_list = []
     for photo in photos:
+        # no url: strava no longer has the picture; the pages count these
         url, dimensions = photo_image(photo, size)
-        if url is None:
-            continue
         latlng = None
         if get_latlng:
             latlng = get_photo_location(activity, streams, photo)

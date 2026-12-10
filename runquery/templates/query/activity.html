@@ -93,7 +93,7 @@ function display_photos_cb(status, photos, cbdata)
     markers = [];
 
     for (let photo of photos) {
-        if (photo.latlng == null) continue;
+        if (photo.latlng == null || photo.url == null) continue;
         var img = "<img src = '" + escape_html(photo.url) + "' />";
         icon = L.divIcon({
             html: img,
@@ -110,6 +110,16 @@ function display_photos_cb(status, photos, cbdata)
     photos_layer.addTo(map); // make it visible by default
 }
 
+function photos_note(count, lost)
+{
+    var note = count == 0 && lost == 0 ? 'This activity has no photos.' : '';
+    if (lost == 1)
+        note = '1 photo is no longer available at Strava.';
+    else if (lost > 1)
+        note = lost + ' photos are no longer available at Strava.';
+    return note;
+}
+
 function display_photos_grid_cb(status, photos, cbdata)
 {
     var none = document.getElementById('no_photos');
@@ -121,9 +131,12 @@ function display_photos_grid_cb(status, photos, cbdata)
         none.textContent = 'Could not load the photos (error ' + status + ').';
         return;
     }
+    // photos without url: strava no longer has the picture
+    var lost = photos.filter(photo => photo.url == null).length;
+    photos = photos.filter(photo => photo.url != null);
     document.getElementById('photo_count').textContent = photos.length || '';
-    none.textContent = 'This activity has no photos.';
-    none.hidden = photos.length > 0;
+    none.textContent = photos_note(photos.length, lost);
+    none.hidden = none.textContent == '';
 
     var fragment = document.createDocumentFragment();
     var grid = document.querySelector('.grid');

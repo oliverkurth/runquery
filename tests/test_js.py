@@ -22,8 +22,10 @@ def test_js(script):
 @pytest.mark.parametrize("url, runner, function", [
     ("/sync", "sync_page.js", "function save_batch_size()"),
     ("/search", "search_page.js", "function display_tracks(data)"),
+    ("/activity?id=1001", "activity_page.js", "function photos_note(count, lost)"),
 ])
-def test_page_script(logged_in, tmp_path, url, runner, function):
+def test_page_script(logged_in, strava, tmp_path, url, runner, function):
+    strava.add_activity(id=1001)
     html = logged_in.get(url).data.decode()
     # the page's own script: the first inline one
     script = re.search(r"<script>\n(.*?)</script>", html, re.S).group(1)

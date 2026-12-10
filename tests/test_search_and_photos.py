@@ -341,13 +341,14 @@ def test_get_photos_gives_one_url_and_size(logged_in, strava, activity_with_phot
     assert (photo['url'], photo['size']) == ("https://photos.example/p1.jpg", [2048, 1536])
 
 
-def test_get_photos_leaves_out_strava_placeholders(logged_in, strava, activity_with_photo):
+def test_get_photos_marks_strava_placeholders(logged_in, strava, activity_with_photo):
     """ for some older photos strava gives a placeholder, in another size
-        than the one asked for: no picture to show """
+        than the one asked for: no picture to show, but the page counts them """
     strava.photos[31].append(make_photo(unique_id="photo-2", urls={'1800': PLACEHOLDER},
                                         sizes={'1800': [1372, 1000]}))
     r = logged_in.get("/api/get_photos?get_latlng=false&size=2048&id=31")
-    assert [p['unique_id'] for p in json.loads(r.data)] == ["photo-1"]
+    assert sorted((p['unique_id'], p['url']) for p in json.loads(r.data)) == [
+        ("photo-1", "https://photos.example/p1.jpg"), ("photo-2", None)]
 
 
 def test_get_photos_takes_another_size_if_needed(logged_in, strava, activity_with_photo):

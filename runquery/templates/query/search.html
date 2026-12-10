@@ -341,6 +341,9 @@ function display_photos_cb(status, ret, cbdata)
 {
     // on 429 (too many requests) the photos found until then
     var photos = status == 429 ? ret.photos : ret;
+    // photos without url: strava no longer has the picture
+    if (photos)
+        photos = photos.filter(photo => photo.url != null);
     document.getElementById('status_photos').textContent = photos_status(status, photos ? photos.length : 0);
     if (!photos || (status != 200 && status != 429))
         return;
