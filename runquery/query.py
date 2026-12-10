@@ -850,6 +850,13 @@ def api_delete_athlete():
     except (NoToken, AccessUnauthorized):
         return json.dumps({'error' : "unauthorized"}), 401
 
+def filter_date(value):
+    """ a day of the search filter (YYYY-MM-DD), None if empty or invalid """
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return None
+
 def map_area(mapbounds):
     """The map's bounds as (south, north, west, width) in degrees.
 
@@ -882,13 +889,9 @@ def api_set_search():
 
         types = wanted_types(filter)
 
-        date_before = None
-        if filter.get('date_before'):
-            date_before = datetime.strptime(filter.get('date_before'), "%Y-%m-%d")
-
-        date_after = None
-        if filter.get('date_after'):
-            date_after = datetime.strptime(filter.get('date_after'), "%Y-%m-%d")
+        # both days included: from yesterday to today is two days
+        date_after = filter_date(filter.get('date_after'))
+        date_before = filter_date(filter.get('date_before'))
 
         if athlete.measurement_preference == "feet":
             dist_unit = unit_helper.miles
@@ -920,13 +923,13 @@ def api_set_search():
             if types and activity_type(a) not in types:
                 continue
 
-            if date_before:
-                if a.start_date_local > date_before:
-                    continue
-
-            if date_after:
-                if a.start_date_local < date_after:
-                    continue
+            # the local day of the activity. (stravalib reads the local
+            # time as UTC: it has a time zone, the filter's days don't)
+            day = a.start_date_local.date()
+            if date_before and day > date_before:
+                continue
+            if date_after and day < date_after:
+                continue
 
             if min_dist.magnitude > 0:
                 if distance_of(a) < min_dist:

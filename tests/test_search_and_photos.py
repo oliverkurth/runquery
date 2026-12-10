@@ -62,6 +62,36 @@ def test_swim_and_kayak_filters(logged_in, strava):
     assert names(search(logged_in, type_swim=True, type_kayak=True)) == ["Lake Swim", "River Paddle"]
 
 
+
+@pytest.fixture
+def three_days(strava):
+    def add(id, name, local):
+        strava.add_activity(id=id, name=name, start_date=local, start_date_local=local)
+    add(1, "Monday Run", "2026-12-07T07:00:00Z")
+    add(2, "Tuesday Run", "2026-12-08T23:30:00Z")     # late in the day
+    add(3, "Wednesday Run", "2026-12-09T00:15:00Z")   # early in the day
+
+
+def test_date_range_includes_both_days(logged_in, three_days):
+    assert names(search(logged_in, date_after="2026-12-08", date_before="2026-12-09")) == [
+        "Tuesday Run", "Wednesday Run"]
+
+
+def test_date_from_and_to_alone(logged_in, three_days):
+    assert names(search(logged_in, date_after="2026-12-09")) == ["Wednesday Run"]
+    assert names(search(logged_in, date_before="2026-12-07")) == ["Monday Run"]
+
+
+def test_date_is_the_local_day(logged_in, strava):
+    """ the day where the activity was, not in UTC """
+    strava.add_activity(id=1, name="Evening Run", start_date="2026-12-09T04:30:00Z",
+                        start_date_local="2026-12-08T20:30:00Z")
+    assert names(search(logged_in, date_after="2026-12-08", date_before="2026-12-08")) == ["Evening Run"]
+
+
+def test_invalid_date_is_ignored(logged_in, three_days):
+    assert len(search(logged_in, date_after="yesterday")['results']) == 3
+
 def test_search_page_has_a_checkbox_per_type(logged_in):
     html = logged_in.get("/search").data.decode()
     for name, (label, types) in query.TYPE_FILTERS.items():

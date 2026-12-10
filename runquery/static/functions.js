@@ -8,13 +8,21 @@ function escape_html(text) {
         .replace(/'/g, '&#39;');
 }
 
+// the parsed answer, or null if it isn't JSON (e.g. a server error page)
+function parse_json(text) {
+    try {
+        return JSON.parse(text);
+    } catch (e) {
+        return null;
+    }
+}
+
 function async_request(url, callback, cbdata) {
     var xmlhttp = new XMLHttpRequest();
 
     xmlhttp.onreadystatechange = function() {
         if (xmlhttp.readyState == 4) {
-            var result = JSON.parse(xmlhttp.responseText);
-            callback(xmlhttp.status, result, cbdata);
+            callback(xmlhttp.status, parse_json(xmlhttp.responseText), cbdata);
         }
     };
     xmlhttp.open("GET", url, true);
@@ -26,8 +34,7 @@ function async_post_json(url, jsondata, callback, cbdata) {
 
     xmlhttp.onreadystatechange = function() {
         if (xmlhttp.readyState == 4) {
-            var result = JSON.parse(xmlhttp.responseText);
-            callback(xmlhttp.status, result, cbdata);
+            callback(xmlhttp.status, parse_json(xmlhttp.responseText), cbdata);
         }
     };
     xmlhttp.open("POST", url, true);

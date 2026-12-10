@@ -51,11 +51,11 @@
 
         <div class="row g-2">
           <div class="col-6">
-            <label class="form-label" for="date_after">After</label>
+            <label class="form-label" for="date_after">From</label>
             <input type="date" class="form-control form-control-sm" id="date_after">
           </div>
           <div class="col-6">
-            <label class="form-label" for="date_before">Before</label>
+            <label class="form-label" for="date_before">To</label>
             <input type="date" class="form-control form-control-sm" id="date_before">
           </div>
         </div>
@@ -399,6 +399,8 @@ function set_search_cb(status, ret, data) {
 
     } else if (status == 401) {
         window.location.href = '/login?page=/search';
+    } else {
+        document.getElementById('status').textContent = 'The search failed (error ' + status + ').';
     }
 }
 
