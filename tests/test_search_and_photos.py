@@ -275,6 +275,19 @@ def test_get_photos_skips_activities_without_photos(logged_in, strava, athlete_d
     assert strava.requests == 0
 
 
+
+def test_activity_page_shows_photos_the_summary_misses(logged_in, strava, athlete_dir):
+    """ strava's summaries of some older activities say 0 photos when
+        there are some: the activity page fetches the detailed activity,
+        and its count is the right one """
+    summary = make_activity(id=34, total_photo_count=0)
+    save_cached_activity(athlete_dir, summary)
+    strava.activities[34] = {**summary, 'total_photo_count': 7}
+    strava.photos[34] = [make_photo(created_at="2026-01-02T08:00:40Z", location=[1.0, 2.0])]
+    assert logged_in.get("/activity?id=34").status_code == 200
+    r = logged_in.get("/api/get_photos?get_latlng=false&size=2048&id=34")
+    assert [p['unique_id'] for p in json.loads(r.data)] == ["photo-1"]
+
 def test_get_photos_stops_at_the_rate_limit(logged_in, strava, athlete_dir, activity_with_photo):
     d = make_activity(id=33, total_photo_count=1)
     strava.activities[33] = d

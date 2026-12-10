@@ -630,17 +630,23 @@ def show_sync():
 def show_settings():
     return redirect(url_for("query.show_sync"), code=301)
 
-def load_detailed_activity(client, athlete, id):
+def detailed_activity_file(athlete, id):
     athlete_dir = os.path.join(current_app.instance_path, "athletes", str(athlete.id))
-    activities_dir = os.path.join(athlete_dir, "activities", "detailed")
-    if not os.path.isdir(activities_dir):
-        make_dirs(activities_dir)
+    return os.path.join(athlete_dir, "activities", "detailed", f"{id}.json")
 
-    filename = os.path.join(activities_dir, f"{id}.json")
-    if os.path.isfile(filename):
-        with open(filename, "r") as f:
-            activity = stravalib.model.DetailedActivity.model_validate(json.load(f))
-    else:
+def load_cached_detailed_activity(athlete, id):
+    """ the detailed activity if it was fetched before, else None """
+    filename = detailed_activity_file(athlete, id)
+    if not os.path.isfile(filename):
+        return None
+    with open(filename, "r") as f:
+        return stravalib.model.DetailedActivity.model_validate(json.load(f))
+
+def load_detailed_activity(client, athlete, id):
+    activity = load_cached_detailed_activity(athlete, id)
+    if activity is None:
+        filename = detailed_activity_file(athlete, id)
+        make_dirs(os.path.dirname(filename))
         activity = client.get_activity(id)
         with open(filename, "w") as f:
             f.write(activity.model_dump_json())
@@ -1031,10 +1037,13 @@ def api_get_photos():
             if not int(id) in all_ids:
                 continue
 
-            # the saved summary says if there are photos: asking strava
-            # about each activity would use up the rate limit
+            # the saved activity says if there are photos: asking strava
+            # about each activity would use up the rate limit. The summaries
+            # of some older activities say 0 when there are photos; the
+            # detailed activity (fetched for the activity page) is right.
             activity = load_saved_activity(athlete, id)
-            if activity.total_photo_count == 0:
+            detailed = load_cached_detailed_activity(athlete, id)
+            if (detailed or activity).total_photo_count == 0:
                 continue
 
             try:
