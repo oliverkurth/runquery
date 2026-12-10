@@ -998,9 +998,25 @@ def get_photo_location(activity, streams, photo):
 
     return streams['latlng'].data[i]
 
-def get_photos_from_activity(activity, streams, photos, get_latlng):
+# what strava gives instead of a photo it doesn't have (any more)
+PLACEHOLDER_PHOTO = "/assets/media/placeholder-photo"
+
+def photo_image(photo, size):
+    """ the url and the [width, height] of a photo's image: of the size
+        asked for, else of any size strava gave. (None, None) if there is
+        no image, or only strava's placeholder. """
+    urls = photo.urls or {}
+    key = str(size) if str(size) in urls else next(iter(urls), None)
+    if key is None or PLACEHOLDER_PHOTO in urls[key]:
+        return None, None
+    return urls[key], (photo.sizes or {}).get(key)
+
+def get_photos_from_activity(activity, streams, photos, get_latlng, size=None):
     photo_list = []
     for photo in photos:
+        url, dimensions = photo_image(photo, size)
+        if url is None:
+            continue
         latlng = None
         if get_latlng:
             latlng = get_photo_location(activity, streams, photo)
@@ -1010,8 +1026,8 @@ def get_photos_from_activity(activity, streams, photos, get_latlng):
         photo_dict = {
             'unique_id': photo.unique_id,
             'latlng': latlng,
-            'urls' : photo.urls,
-            'sizes' : photo.sizes,
+            'url': url,
+            'size': dimensions,
             'caption' : photo.caption
         }
         photo_list.append(photo_dict)
@@ -1062,7 +1078,7 @@ def api_get_photos():
                 ratelimit.Budget(current_app.instance_path).exceeded()
                 return json.dumps({'error': "rate limit", 'photos': photo_list}), 429
 
-            photo_list += get_photos_from_activity(activity, streams, photos, get_latlng)
+            photo_list += get_photos_from_activity(activity, streams, photos, get_latlng, size=size)
 
         return json.dumps(photo_list)
 

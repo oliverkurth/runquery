@@ -300,3 +300,29 @@ def test_get_photos_stops_at_the_rate_limit(logged_in, strava, athlete_dir, acti
     # the photos saved before, and background work pauses
     assert [p['unique_id'] for p in json.loads(r.data)['photos']] == ["photo-1"]
     assert json.load(open(os.path.join(logged_in.application.instance_path, "ratelimit.json")))['blocked_until'] > 0
+
+
+PLACEHOLDER = "https://assets.example/assets/media/placeholder-photo@4x-0123.png"
+
+
+def test_get_photos_gives_one_url_and_size(logged_in, strava, activity_with_photo):
+    r = logged_in.get("/api/get_photos?get_latlng=false&size=2048&id=31")
+    photo = json.loads(r.data)[0]
+    assert (photo['url'], photo['size']) == ("https://photos.example/p1.jpg", [2048, 1536])
+
+
+def test_get_photos_leaves_out_strava_placeholders(logged_in, strava, activity_with_photo):
+    """ for some older photos strava gives a placeholder, in another size
+        than the one asked for: no picture to show """
+    strava.photos[31].append(make_photo(unique_id="photo-2", urls={'1800': PLACEHOLDER},
+                                        sizes={'1800': [1372, 1000]}))
+    r = logged_in.get("/api/get_photos?get_latlng=false&size=2048&id=31")
+    assert [p['unique_id'] for p in json.loads(r.data)] == ["photo-1"]
+
+
+def test_get_photos_takes_another_size_if_needed(logged_in, strava, activity_with_photo):
+    strava.photos[31] = [make_photo(urls={'1800': "https://photos.example/p1-1800.jpg"},
+                                    sizes={'1800': [1800, 1200]})]
+    r = logged_in.get("/api/get_photos?get_latlng=false&size=2048&id=31")
+    photo = json.loads(r.data)[0]
+    assert (photo['url'], photo['size']) == ("https://photos.example/p1-1800.jpg", [1800, 1200])
