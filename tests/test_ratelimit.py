@@ -2,6 +2,7 @@
 
 import json
 import os
+import threading
 from pathlib import Path
 
 import pytest
@@ -59,6 +60,27 @@ def test_records_read_limits_for_get(budget, tmp_path):
 def test_response_without_headers_changes_nothing(budget, tmp_path):
     budget.record({}, "GET")
     assert not (tmp_path / "ratelimit.json").exists()
+
+
+def test_threads_record_at_the_same_time(budget, tmp_path):
+    """ requests and the sync worker run in threads of one process """
+    errors = []
+
+    def record():
+        try:
+            for i in range(50):
+                budget.record(headers(i, i), "GET")
+        except Exception as e:
+            errors.append(e)
+
+    threads = [threading.Thread(target=record) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert json.load(open(tmp_path / "ratelimit.json"))['short_limit'] == 100
+    assert sorted(os.listdir(tmp_path)) == ["ratelimit.json"]
 
 
 def test_below_the_share_doesnt_wait(budget):

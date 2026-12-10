@@ -20,6 +20,7 @@ limit is reached, up to the end of the day; this one never sleeps.
 
 import json
 import os
+import tempfile
 import time
 
 from stravalib.util.limiter import get_rates_from_response_headers
@@ -56,11 +57,18 @@ class Budget:
             return {}
 
     def save(self, state):
-        os.makedirs(os.path.dirname(self.fname), exist_ok=True)
-        tmp = f"{self.fname}.{os.getpid()}.tmp"
-        with open(tmp, "w") as f:
-            json.dump(state, f)
-        os.replace(tmp, self.fname)
+        # a temp file of its own for each save: threads of one process
+        # (requests, the sync worker) may save at the same time
+        dirname = os.path.dirname(self.fname)
+        os.makedirs(dirname, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=dirname, prefix=f"{STATE_FILE}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w") as f:
+                json.dump(state, f)
+            os.replace(tmp, self.fname)
+        except BaseException:
+            os.unlink(tmp)
+            raise
 
     def record(self, headers, method):
         """ the rate_limiter for stravalib clients: called with the headers
