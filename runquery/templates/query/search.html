@@ -103,7 +103,7 @@
           </div>
           <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" role="switch" id="load_photos">
-            <label class="form-check-label" for="load_photos">Show photos on the map</label>
+            <label class="form-check-label" for="load_photos">Load photos</label>
           </div>
         </div>
 
@@ -126,6 +126,7 @@
         <ul class="nav nav-tabs results-tabs border-bottom-0" role="tablist">
           <li class="nav-item"><button class="nav-link active" type="button" data-tab="map">Map</button></li>
           <li class="nav-item"><button class="nav-link" type="button" data-tab="list">List <span id="count" class="badge rounded-pill text-bg-secondary"></span></button></li>
+          <li class="nav-item"><button class="nav-link" type="button" data-tab="photos">Photos <span id="photo_count" class="badge rounded-pill text-bg-secondary"></span></button></li>
           <li class="nav-item"><button class="nav-link" type="button" data-tab="stats">Stats</button></li>
         </ul>
         <div class="small text-body-secondary pb-2 text-end">
@@ -142,6 +143,13 @@
     <div id="pane_list" class="results-pane" hidden>
       <div id="activities" class="list-group list-group-flush activity-list"></div>
       <p id="no_results" class="text-body-secondary p-3">Choose filters and press Search.</p>
+    </div>
+
+    <div id="pane_photos" class="results-pane p-2" hidden>
+      <p id="photos_note" class="text-body-secondary p-1"></p>
+      <div class="grid">
+        <div class="grid-sizer"></div>
+      </div>
     </div>
 
     <div id="pane_stats" class="results-pane p-3" hidden>
@@ -167,6 +175,9 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
 <script src="{{ url_for('static', filename='vendor/leaflet-encoded/Polyline.encoded.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/masonry/masonry.pkgd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/imagesloaded/imagesloaded.pkgd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='photos.js') }}"></script>
 <script src="{{ url_for('static', filename='sync.js') }}"></script>
 <script>
 
@@ -174,11 +185,14 @@ function show_tab(name) {
     for (let button of document.querySelectorAll('.results-tabs [data-tab]')) {
         button.classList.toggle('active', button.dataset.tab == name);
     }
-    for (let tab of ['map', 'list', 'stats']) {
+    for (let tab of ['map', 'list', 'photos', 'stats']) {
         document.getElementById('pane_' + tab).hidden = (tab != name);
     }
     if (name == 'map') {
         map.invalidateSize();
+    } else if (name == 'photos' && photo_grid != null) {
+        // Masonry can't measure a hidden grid
+        photo_grid.layout();
     }
 }
 
@@ -327,6 +341,51 @@ function display_tracks(data) {
 
 var photo_markers = [];
 var photos_layer = L.layerGroup([]);
+var photo_grid = null;      // the Masonry object of the Photos tab
+var search_count = 0;       // tells the answer to the latest search from older ones
+var activities_by_id = {};
+
+const PHOTOS_OFF = 'Turn on "Load photos" and search to see the photos of the activities found.';
+
+// the Photos tab's note for the answer of /api/get_photos
+function photos_tab_note(status, count)
+{
+    if (status == 429)
+        return "Strava's request limit is reached" + (count ? ': these are the photos found until then. ' : '. ') + 'Try again in 15 minutes.';
+    if (status != 200)
+        return 'Could not load the photos (error ' + status + ').';
+    return count ? '' : 'The activities found have no photos.';
+}
+
+function set_photos_note(text)
+{
+    var note = document.getElementById('photos_note');
+    note.textContent = text;
+    note.hidden = (text == '');
+}
+
+function clear_photos()
+{
+    clear_photo_grid(document.querySelector('#pane_photos .grid'), photo_grid);
+    photo_grid = null;
+    document.getElementById('photo_count').textContent = '';
+}
+
+// the photo links to its activity
+function photo_link(photo)
+{
+    var a = activities_by_id[photo.activity_id];
+    return a ? {href: a.link, title: a.name} : null;
+}
+
+function display_photos_grid(photos)
+{
+    document.getElementById('photo_count').textContent = photos.length || '';
+    if (photos.length == 0)
+        return;
+    var grid = document.querySelector('#pane_photos .grid');
+    photo_grid = fill_photo_grid(grid, photos, photo_link);
+}
 
 function photos_status(status, count)
 {
@@ -339,12 +398,17 @@ function photos_status(status, count)
 
 function display_photos_cb(status, ret, cbdata)
 {
+    // the answer to an older search
+    if (cbdata != search_count)
+        return;
     // on 429 (too many requests) the photos found until then
-    var photos = status == 429 ? ret.photos : ret;
+    var photos = status == 429 && ret ? ret.photos : ret;
     // photos without url: strava no longer has the picture
     if (photos)
         photos = photos.filter(photo => photo.url != null);
-    document.getElementById('status_photos').textContent = photos_status(status, photos ? photos.length : 0);
+    var count = photos ? photos.length : 0;
+    document.getElementById('status_photos').textContent = photos_status(status, count);
+    set_photos_note(photos_tab_note(status, count));
     if (!photos || (status != 200 && status != 429))
         return;
 
@@ -369,6 +433,8 @@ function display_photos_cb(status, ret, cbdata)
     photos_layer = L.layerGroup(photo_markers);
     layer_control.addOverlay(photos_layer, "Photos");
     photos_layer.addTo(map); // make it visible by default
+
+    display_photos_grid(photos);
 }
 
 function set_search_cb(status, ret, data) {
@@ -377,6 +443,12 @@ function set_search_cb(status, ret, data) {
         document.getElementById('status').textContent = result.length + (result.length == 1 ? ' activity' : ' activities');
         document.getElementById('count').textContent = result.length;
         document.getElementById('status_photos').textContent = '';
+        search_count += 1;
+        clear_photos();
+        activities_by_id = {};
+        for (let a of result) {
+            activities_by_id[a.id] = a;
+        }
         if (ret.syncing) {
             // activities are being fetched: search again when that's done
             sync.watch();
@@ -395,9 +467,16 @@ function set_search_cb(status, ret, data) {
             csv_activities += a.id.toString() + ',';
         }
         // photos cost strava requests: not for each search while fetching
-        if (!ret.syncing && document.getElementById('load_photos').checked) {
+        if (!document.getElementById('load_photos').checked) {
+            set_photos_note(PHOTOS_OFF);
+        } else if (ret.syncing) {
+            set_photos_note('The photos load when the sync is done.');
+        } else if (result.length == 0) {
+            set_photos_note('');
+        } else {
             document.getElementById('status_photos').textContent = '· loading photos...';
-            async_request('/api/get_photos?get_latlng=true&size=2048&id=' + csv_activities, display_photos_cb, null);
+            set_photos_note('Loading photos...');
+            async_request('/api/get_photos?get_latlng=true&size=2048&id=' + csv_activities, display_photos_cb, search_count);
         }
 
     } else if (status == 401) {
@@ -486,6 +565,8 @@ function on_moveend(e){
     };
     // "Clear" resets the boxes after this event: update the button then
     document.getElementById('filters').addEventListener('reset', () => setTimeout(update_types));
+
+    set_photos_note(PHOTOS_OFF);
 
     var sync = sync_widget('sync_status', '/search', set_search);
 </script>

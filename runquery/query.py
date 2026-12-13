@@ -1027,6 +1027,7 @@ def get_photos_from_activity(activity, streams, photos, get_latlng, size=None):
             latlng = [photo.location.lat, photo.location.lon]
         photo_dict = {
             'unique_id': photo.unique_id,
+            'activity_id': activity.id,
             'latlng': latlng,
             'url': url,
             'size': dimensions,

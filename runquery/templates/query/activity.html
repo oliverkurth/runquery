@@ -56,6 +56,7 @@
 <script src="{{ url_for('static', filename='vendor/leaflet-encoded/Polyline.encoded.js') }}"></script>
 <script src="{{ url_for('static', filename='vendor/masonry/masonry.pkgd.min.js') }}"></script>
 <script src="{{ url_for('static', filename='vendor/imagesloaded/imagesloaded.pkgd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='photos.js') }}"></script>
 <script>
 
 var msnry = null;
@@ -138,37 +139,7 @@ function display_photos_grid_cb(status, photos, cbdata)
     none.textContent = photos_note(photos.length, lost);
     none.hidden = none.textContent == '';
 
-    var fragment = document.createDocumentFragment();
-    var grid = document.querySelector('.grid');
-
-    for (let photo of photos) {
-        var elem = document.createElement('div');
-        elem.className = 'grid-item';
-
-        var ratio = photo.size ? photo.size[0] / photo.size[1] : 1;
-        if (ratio > 3) {
-            elem.className = 'grid-item3';
-        } else if (ratio > 2) {
-            elem.className = 'grid-item2';
-        }
-
-        var img = document.createElement('img');
-        img.src = photo.url;
-        img.alt = photo.caption || '';
-        elem.appendChild(img);
-
-        fragment.appendChild(elem);
-    }
-    grid.appendChild(fragment);
-
-    msnry = new Masonry(grid, {
-        itemSelector: '.grid-item, .grid-item2, .grid-item3',
-        columnWidth: '.grid-sizer',
-        percentPosition: true
-    });
-
-    // lay out again once the images are loaded and their sizes known
-    imagesLoaded(grid, function() { msnry.layout(); });
+    msnry = fill_photo_grid(document.querySelector('.grid'), photos, null);
 }
 
 function request_all() {

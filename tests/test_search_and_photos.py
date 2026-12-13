@@ -224,6 +224,17 @@ def test_get_photos_without_latlng_skips_streams(logged_in, strava, activity_wit
     assert strava.calls_of("get_activity_streams") == []
 
 
+def test_get_photos_names_their_activity(logged_in, strava, activity_with_photo, athlete_dir):
+    # the search page's Photos tab links each photo to its activity
+    d = make_activity(id=32)
+    strava.activities[32] = d
+    save_cached_activity(athlete_dir, d)
+    strava.photos[32] = [make_photo(unique_id="photo-2")]
+    r = logged_in.get("/api/get_photos?get_latlng=false&size=2048&id=31,32")
+    photos = sorted(json.loads(r.data), key=lambda p: p['unique_id'])
+    assert [(p['unique_id'], p['activity_id']) for p in photos] == [("photo-1", 31), ("photo-2", 32)]
+
+
 def test_get_photos_places_photo_on_track(logged_in, strava, activity_with_photo):
     strava.streams[31] = {'time': make_stream([0, 50, 100]),
                           'latlng': make_stream([[5.0, 5.0], [6.0, 6.0], [7.0, 7.0]])}

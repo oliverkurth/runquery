@@ -88,6 +88,67 @@ tests['the photo status tells when Strava refused'] = () => {
     assert.strictEqual(context.photos_status(500, 0), '· could not load the photos (error 500)');
 };
 
+tests['the Photos tab tells why it has no photos'] = () => {
+    const {context} = make_page();
+    assert.strictEqual(context.photos_tab_note(200, 3), '');
+    assert.strictEqual(context.photos_tab_note(200, 0), 'The activities found have no photos.');
+    assert.match(context.photos_tab_note(429, 2), /: these are the photos found until then\. Try again in 15 minutes\.$/);
+    assert.strictEqual(context.photos_tab_note(429, 0), "Strava's request limit is reached. Try again in 15 minutes.");
+    assert.strictEqual(context.photos_tab_note(500, 0), 'Could not load the photos (error 500).');
+};
+
+// the page elements display_photos_cb writes to
+function photo_elements(context) {
+    const elements = {};
+    for (const id of ['status_photos', 'photos_note', 'photo_count'])
+        elements[id] = {textContent: '', hidden: false};
+    context.document.getElementById = id => elements[id];
+    context.document.querySelector = () => 'grid';
+    context.L.divIcon = options => options;
+    const grids = [];
+    context.fill_photo_grid = (grid, photos, link) => {
+        grids.push({grid, photos, links: photos.map(link)});
+        return {layout() {}};
+    };
+    return {elements, grids};
+}
+
+tests['photos fill the Photos tab and link to their activity'] = () => {
+    const {context} = make_page();
+    const {elements, grids} = photo_elements(context);
+    context.search_count = 4;
+    context.activities_by_id = {7: {link: '/activity?id=7', name: 'Lake loop'}};
+    context.display_photos_cb(200, [
+        {url: 'a.jpg', latlng: [1, 2], activity_id: 7},
+        {url: null, latlng: [1, 2], activity_id: 7},     // lost at Strava
+        {url: 'b.jpg', latlng: null, activity_id: 8},
+    ], 4);
+    assert.strictEqual(grids.length, 1);
+    // made in the page's context: compare as JSON
+    assert.strictEqual(JSON.stringify(grids[0].photos.map(p => p.url)), '["a.jpg","b.jpg"]');
+    assert.strictEqual(JSON.stringify(grids[0].links), '[{"href":"/activity?id=7","title":"Lake loop"},null]');
+    assert.strictEqual(elements.photo_count.textContent, 2);
+    assert.strictEqual(elements.photos_note.hidden, true);
+};
+
+tests['photos of an older search are ignored'] = () => {
+    const {context} = make_page();
+    const {elements, grids} = photo_elements(context);
+    context.search_count = 5;
+    context.display_photos_cb(200, [{url: 'a.jpg', latlng: [1, 2], activity_id: 7}], 4);
+    assert.strictEqual(grids.length, 0);
+    assert.strictEqual(elements.status_photos.textContent, '');
+};
+
+tests['photos the rate limit cut short are still shown'] = () => {
+    const {context} = make_page();
+    const {elements, grids} = photo_elements(context);
+    context.search_count = 1;
+    context.display_photos_cb(429, {error: 'rate limit', photos: [{url: 'a.jpg', latlng: null, activity_id: 7}]}, 1);
+    assert.strictEqual(grids[0].photos.length, 1);
+    assert.match(elements.photos_note.textContent, /these are the photos found until then/);
+};
+
 tests['the type button names the chosen types'] = () => {
     const {context} = make_page();
     assert.strictEqual(context.types_label([]), 'All types');
