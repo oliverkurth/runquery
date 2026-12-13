@@ -342,6 +342,8 @@ function display_tracks(data) {
 var photo_markers = [];
 var photos_layer = L.layerGroup([]);
 var photo_grid = null;      // the Masonry object of the Photos tab
+var shown_photos = [];      // the photos of the grid and map, in the viewer's order
+var viewer = null;          // made when it's first needed
 var search_count = 0;       // tells the answer to the latest search from older ones
 var activities_by_id = {};
 
@@ -378,13 +380,21 @@ function photo_link(photo)
     return a ? {href: a.link, title: a.name} : null;
 }
 
+// shows the photo in the viewer, with the others of the search around it
+function open_photo(index)
+{
+    if (viewer == null)
+        viewer = photo_viewer(photo_link);
+    viewer.open(shown_photos, index);
+}
+
 function display_photos_grid(photos)
 {
     document.getElementById('photo_count').textContent = photos.length || '';
     if (photos.length == 0)
         return;
     var grid = document.querySelector('#pane_photos .grid');
-    photo_grid = fill_photo_grid(grid, photos, photo_link);
+    photo_grid = fill_photo_grid(grid, photos, open_photo);
 }
 
 function photos_status(status, count)
@@ -416,18 +426,21 @@ function display_photos_cb(status, ret, cbdata)
         map.removeLayer(marker);
     }
     photo_markers = [];
+    shown_photos = photos;
 
-    for (let photo of photos) {
-        if (photo.latlng == null) continue;
+    photos.forEach((photo, index) => {
+        if (photo.latlng == null)
+            return;
         var img = "<img src = '" + escape_html(photo.url) + "' />";
-        icon = L.divIcon({
+        var icon = L.divIcon({
             html: img,
             className: 'photo-icon',
             iconSize: [52, 52],
         });
         var marker = L.marker(photo.latlng, {icon: icon, riseOnHover: true});
+        marker.on('click', () => open_photo(index));
         photo_markers.push(marker);
-    }
+    });
 
     layer_control.removeLayer(photos_layer);
     photos_layer = L.layerGroup(photo_markers);

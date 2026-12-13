@@ -78,38 +78,8 @@ var layer_control = null;
 
 var markers = [];
 var photos_layer = L.layerGroup([]);
-
-function display_photos_cb(status, photos, cbdata)
-{
-    if (status != 200) {
-        console.log("got status " + status);
-        return;
-    }
-    if (map == null)
-        return;
-
-    for (let marker of markers) {
-        map.removeLayer(marker);
-    }
-    markers = [];
-
-    for (let photo of photos) {
-        if (photo.latlng == null || photo.url == null) continue;
-        var img = "<img src = '" + escape_html(photo.url) + "' />";
-        icon = L.divIcon({
-            html: img,
-            className: 'photo-icon',
-            iconSize: [52, 52],
-        });
-        var marker = L.marker(photo.latlng, {icon: icon, riseOnHover: true});
-        markers.push(marker);
-    }
-
-    layer_control.removeLayer(photos_layer);
-    photos_layer = L.layerGroup(markers);
-    layer_control.addOverlay(photos_layer, "Photos");
-    photos_layer.addTo(map); // make it visible by default
-}
+var photos = [];            // the photos of the grid and map, in the viewer's order
+var viewer = null;          // made when it's first needed
 
 function photos_note(count, lost)
 {
@@ -121,9 +91,50 @@ function photos_note(count, lost)
     return note;
 }
 
-function display_photos_grid_cb(status, photos, cbdata)
+// shows the photo in the viewer, with the activity's others around it
+function open_photo(index)
+{
+    if (viewer == null)
+        viewer = photo_viewer(null);
+    viewer.open(photos, index);
+}
+
+function display_photo_markers()
+{
+    for (let marker of markers) {
+        map.removeLayer(marker);
+    }
+    markers = [];
+
+    photos.forEach((photo, index) => {
+        if (photo.latlng == null)
+            return;
+        var img = "<img src = '" + escape_html(photo.url) + "' />";
+        var icon = L.divIcon({
+            html: img,
+            className: 'photo-icon',
+            iconSize: [52, 52],
+        });
+        var marker = L.marker(photo.latlng, {icon: icon, riseOnHover: true});
+        marker.on('click', () => open_photo(index));
+        markers.push(marker);
+    });
+
+    layer_control.removeLayer(photos_layer);
+    photos_layer = L.layerGroup(markers);
+    layer_control.addOverlay(photos_layer, "Photos");
+    photos_layer.addTo(map); // make it visible by default
+}
+
+function display_photos_cb(status, ret, cbdata)
 {
     var none = document.getElementById('no_photos');
+    if (status == 429 && cbdata == 'latlng') {
+        // the track for the photos' places used up the limit: the photos
+        // without them may still come
+        request_photos(false);
+        return;
+    }
     if (status == 429) {
         none.textContent = "Strava's request limit is reached: try again in 15 minutes.";
         return;
@@ -133,18 +144,21 @@ function display_photos_grid_cb(status, photos, cbdata)
         return;
     }
     // photos without url: strava no longer has the picture
-    var lost = photos.filter(photo => photo.url == null).length;
-    photos = photos.filter(photo => photo.url != null);
+    var lost = ret.filter(photo => photo.url == null).length;
+    photos = ret.filter(photo => photo.url != null);
     document.getElementById('photo_count').textContent = photos.length || '';
     none.textContent = photos_note(photos.length, lost);
     none.hidden = none.textContent == '';
 
-    msnry = fill_photo_grid(document.querySelector('.grid'), photos, null);
+    msnry = fill_photo_grid(document.querySelector('.grid'), photos, open_photo);
+    if (map != null)
+        display_photo_markers();
 }
 
-function request_all() {
-    async_request('/api/get_photos?get_latlng=true&size=2048&id=' + {{ a['id'] }}, display_photos_cb, null);
-    async_request('/api/get_photos?get_latlng=false&size=2048&id=' + {{ a['id'] }}, display_photos_grid_cb, null);
+// latlng: with each photo's place on the track, for the map
+function request_photos(latlng) {
+    async_request('/api/get_photos?get_latlng=' + latlng + '&size=2048&id=' + {{ a['id'] }},
+                  display_photos_cb, latlng ? 'latlng' : null);
 }
 
 </script>
@@ -186,6 +200,6 @@ function request_all() {
         map.fitBounds(track.getBounds(), {padding: [12, 12]});
     }
 
-    request_all();
+    request_photos(true);
 </script>
 {% endblock %}

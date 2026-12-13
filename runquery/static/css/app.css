@@ -94,6 +94,62 @@ a.strava-link { color: var(--strava); font-weight: 600; }
 .grid-item3 { width: 100%; }
 .grid-item, .grid-item2, .grid-item3 { float: left; padding: 2px; }
 .grid img { display: block; width: 100%; border-radius: .25rem; }
+.grid-photo { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.grid-photo:focus-visible { outline: 3px solid var(--bs-primary); outline-offset: -3px; }
+.photo-icon { cursor: zoom-in; }
+
+/* Photo viewer: one photo over the whole window */
+body.photo-viewer-open { overflow: hidden; }
+.photo-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;              /* above the map and its controls */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  color: #fff;
+  touch-action: pan-y pinch-zoom;
+}
+.photo-viewer[hidden] { display: none; }
+.pv-image {
+  /* the whole window, less the caption; the photo keeps its shape in it */
+  width: 100vw;
+  height: calc(100vh - 4rem);
+  height: calc(100dvh - 4rem);
+  object-fit: contain;
+  user-select: none;
+}
+.pv-caption {
+  min-height: 3rem;
+  padding: .5rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.pv-counter { color: rgba(255, 255, 255, .7); font-variant-numeric: tabular-nums; }
+.pv-link { color: #fff; }
+.pv-button {
+  position: absolute;
+  width: 3rem;
+  height: 3rem;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .45);
+  color: #fff;
+  font-size: 2rem;
+  line-height: 1;
+}
+.pv-button:hover, .pv-button:focus-visible { background: rgba(255, 255, 255, .25); }
+.pv-button[hidden] { display: none; }
+.pv-close { top: .75rem; right: .75rem; }
+.pv-prev, .pv-next { top: 50%; transform: translateY(-50%); }
+.pv-prev { left: .75rem; }
+.pv-next { right: .75rem; }
 @media (max-width: 575.98px) {
   .grid-sizer, .grid-item { width: 50%; }
   .grid-item2, .grid-item3 { width: 100%; }

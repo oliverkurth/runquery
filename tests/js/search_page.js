@@ -16,7 +16,7 @@ function make_page() {
         latLng: p => ({lat: p[0], lng: p[1]}),
         latLngBounds: (sw, ne) => ({sw: [sw.lat, sw.lng], ne: [ne.lat, ne.lng]}),
         layerGroup: layer,
-        marker: p => ({p, bindPopup() {}}),
+        marker: p => ({p, bindPopup() {}, handlers: {}, on(type, handler) { this.handlers[type] = handler; }}),
         polyline: (coordinates, options) => ({coordinates, addTo(m) { return this; }, bindPopup() {}}),
         Polyline: {fromEncoded: encoded => {
             assert.ok(encoded, 'decoding an empty track');
@@ -106,11 +106,18 @@ function photo_elements(context) {
     context.document.querySelector = () => 'grid';
     context.L.divIcon = options => options;
     const grids = [];
-    context.fill_photo_grid = (grid, photos, link) => {
-        grids.push({grid, photos, links: photos.map(link)});
+    context.fill_photo_grid = (grid, photos, open) => {
+        grids.push({grid, photos, open});
         return {layout() {}};
     };
-    return {elements, grids};
+    // the viewer: records what it was asked to show
+    const viewers = [];
+    context.photo_viewer = link => {
+        const viewer = {link, shown: [], open(photos, index) { this.shown.push([photos, index]); }};
+        viewers.push(viewer);
+        return viewer;
+    };
+    return {elements, grids, viewers};
 }
 
 tests['photos fill the Photos tab and link to their activity'] = () => {
@@ -126,9 +133,33 @@ tests['photos fill the Photos tab and link to their activity'] = () => {
     assert.strictEqual(grids.length, 1);
     // made in the page's context: compare as JSON
     assert.strictEqual(JSON.stringify(grids[0].photos.map(p => p.url)), '["a.jpg","b.jpg"]');
-    assert.strictEqual(JSON.stringify(grids[0].links), '[{"href":"/activity?id=7","title":"Lake loop"},null]');
+    const links = grids[0].photos.map(context.photo_link);
+    assert.strictEqual(JSON.stringify(links), '[{"href":"/activity?id=7","title":"Lake loop"},null]');
     assert.strictEqual(elements.photo_count.textContent, 2);
     assert.strictEqual(elements.photos_note.hidden, true);
+};
+
+tests['clicking a photo in the grid or on the map opens the viewer there'] = () => {
+    const {context} = make_page();
+    const {grids, viewers} = photo_elements(context);
+    context.search_count = 1;
+    context.display_photos_cb(200, [
+        {url: 'a.jpg', latlng: [1, 2], activity_id: 7},
+        {url: 'b.jpg', latlng: null, activity_id: 7},     // indoors: not on the map
+        {url: 'c.jpg', latlng: [3, 4], activity_id: 8},
+    ], 1);
+    const markers = context.photo_markers;
+    assert.strictEqual(markers.length, 2);
+
+    // the markers are the first and third photo
+    markers[0].handlers.click();
+    markers[1].handlers.click();
+    grids[0].open(1);
+    assert.strictEqual(viewers.length, 1);              // one viewer, made once
+    const photos = viewers[0].shown[0][0];
+    assert.strictEqual(JSON.stringify(viewers[0].shown.map(([, index]) => index)), '[0,2,1]');
+    assert.strictEqual(JSON.stringify(photos.map(p => p.url)), '["a.jpg","b.jpg","c.jpg"]');
+    assert.strictEqual(viewers[0].link, context.photo_link);
 };
 
 tests['photos of an older search are ignored'] = () => {
