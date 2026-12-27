@@ -94,12 +94,16 @@ def test_stats(ctx):
 
 
 def test_stats_in_miles(ctx):
-    assert stats("feet", [activity()])['per_dist']['pace'] == "8:51 /mi"
+    s = stats("feet", [activity()])
+    assert s['per_dist']['pace'] == "8:51 /mi"
+    assert s['per_dist']['elevation'] == "26.4 ft/mi"
+    assert s['minimum'] == s['maximum'] == s['total']
 
 
 def test_stats_zero_distance(ctx):
     s = stats("meters", [activity(type="WeightTraining", distance=0.0, start_latlng=None)])
     assert s['per_dist']['pace'] == "-"
+    assert s['per_dist']['elevation'] == "-"
     assert s['per_time']['speed'] == "0.00 km/h"
 
 

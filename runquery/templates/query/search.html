@@ -145,19 +145,20 @@
     </div>
 
     <div id="pane_stats" class="results-pane p-3" hidden>
-      <h2 class="h6">Totals</h2>
+      {% for group, heading in [('total', 'Totals'), ('per_activity', 'Average per activity'),
+                                ('minimum', 'Minimum per activity'), ('maximum', 'Maximum per activity')] %}
+      <h2 class="h6">{{ heading }}</h2>
       <div class="stat-tiles mb-4">
-        <div class="stat-tile"><div class="label">Distance</div><div class="value" id="stats_total_dist">–</div></div>
-        <div class="stat-tile"><div class="label">Elevation gain</div><div class="value" id="stats_total_elevation">–</div></div>
-        <div class="stat-tile"><div class="label">Time</div><div class="value" id="stats_total_time">–</div></div>
+        <div class="stat-tile"><div class="label">Distance</div><div class="value" id="stats_{{ group }}_dist">–</div></div>
+        <div class="stat-tile"><div class="label">Elevation gain</div><div class="value" id="stats_{{ group }}_elevation">–</div></div>
+        <div class="stat-tile"><div class="label">Time</div><div class="value" id="stats_{{ group }}_time">–</div></div>
       </div>
-      <h2 class="h6">Per activity</h2>
+      {% endfor %}
+      <h2 class="h6">Overall averages</h2>
       <div class="stat-tiles">
-        <div class="stat-tile"><div class="label">Distance</div><div class="value" id="stats_per_activity_dist">–</div></div>
-        <div class="stat-tile"><div class="label">Elevation gain</div><div class="value" id="stats_per_activity_elevation">–</div></div>
-        <div class="stat-tile"><div class="label">Time</div><div class="value" id="stats_per_activity_time">–</div></div>
         <div class="stat-tile"><div class="label">Pace</div><div class="value" id="stats_pace">–</div></div>
         <div class="stat-tile"><div class="label">Speed</div><div class="value" id="stats_speed">–</div></div>
+        <div class="stat-tile"><div class="label">Elevation gain per {{ unit_dist }}</div><div class="value" id="stats_gain_per_dist">–</div></div>
       </div>
     </div>
   </div>
@@ -228,14 +229,15 @@ function render_list(data) {
 }
 
 function display_stats(stats) {
-    for (s of ['total', 'per_activity']) {
-        for (m of ['dist', 'elevation', 'time']) {
-            id = 'stats_' + s + '_' + m;
+    for (let s of ['total', 'per_activity', 'minimum', 'maximum']) {
+        for (let m of ['dist', 'elevation', 'time']) {
+            let id = 'stats_' + s + '_' + m;
             document.getElementById(id).textContent = stats[s] ? stats[s][m] : '–';
         }
     }
     document.getElementById('stats_speed').textContent = stats.per_time ? stats.per_time.speed : '–';
     document.getElementById('stats_pace').textContent = stats.per_dist ? stats.per_dist.pace : '–';
+    document.getElementById('stats_gain_per_dist').textContent = stats.per_dist ? stats.per_dist.elevation : '–';
 }
 
 // the bounds of the start points, or null if no activity has one
