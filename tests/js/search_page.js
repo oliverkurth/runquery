@@ -94,9 +94,26 @@ tests['the next search clears the stats when nothing matches'] = () => {
     assert.strictEqual(fields.stats_maximum_time.textContent, '0:55:00');
     assert.strictEqual(fields.stats_gain_per_dist.textContent, '12.5 m/km');
     context.display_stats({});
-    for (const field of Object.values(fields)) {
-        assert.strictEqual(field.textContent, '–');
+    for (const [id, field] of Object.entries(fields)) {
+        if (id != 'stats_note')
+            assert.strictEqual(field.textContent, '–');
     }
+};
+
+tests['the stats tell how many activities without distance were left out'] = () => {
+    const {context} = make_page();
+    const fields = {};
+    context.document.getElementById = id => fields[id] ??= {};
+    context.display_stats({skipped: 2, total: {dist: '10.00 km', elevation: '50 m', time: '0:50:00'}});
+    assert.strictEqual(fields.stats_note.textContent, '2 activities without distance are not counted.');
+    assert.strictEqual(fields.stats_note.hidden, false);
+    assert.strictEqual(fields.stats_total_dist.textContent, '10.00 km');
+    context.display_stats({skipped: 1});
+    assert.strictEqual(fields.stats_note.textContent, '1 activity without distance is not counted.');
+    assert.strictEqual(fields.stats_total_dist.textContent, '–');
+    context.display_stats({});
+    assert.strictEqual(fields.stats_note.textContent, '');
+    assert.strictEqual(fields.stats_note.hidden, true);
 };
 
 tests['the photo status tells when Strava refused'] = () => {

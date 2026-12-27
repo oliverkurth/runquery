@@ -109,7 +109,24 @@ def test_min_distance(logged_in, mixed):
 def test_search_only_zero_distance(logged_in, mixed):
     result = search(logged_in, title_words="gym")
     assert names(result) == ["Gym"]
-    assert result['stats']['per_dist']['pace'] == "-"
+    assert result['stats'] == {'skipped': 1}
+
+
+def test_stats_leave_out_zero_distance(logged_in, strava):
+    strava.add_activity(id=1, distance=10000.0, total_elevation_gain=50.0,
+                        moving_time=3000, elapsed_time=3000)
+    strava.add_activity(id=2, distance=0.0, total_elevation_gain=0.0,
+                        moving_time=1800, elapsed_time=1800, start_latlng=None)
+    result = search(logged_in, type_run=True)
+    # both are listed, but the stats are those of the 10 km run alone
+    assert len(result['results']) == 2
+    stats = result['stats']
+    assert stats['skipped'] == 1
+    assert stats['total'] == {'dist': "10.00 km", 'elevation': "50 m", 'time': "0:50:00"}
+    assert stats['per_activity'] == stats['total']
+    assert stats['minimum'] == stats['total']
+    assert stats['per_dist']['pace'] == "5:00 /km"
+    assert stats['per_time']['speed'] == "12.00 km/h"
 
 
 def test_stats_for_matching_activities(logged_in, strava):
@@ -117,6 +134,7 @@ def test_stats_for_matching_activities(logged_in, strava):
     strava.add_activity(id=2, distance=2000.0, total_elevation_gain=100.0, elapsed_time=600)
     strava.add_activity(id=3, type="Ride", distance=30000.0, total_elevation_gain=500.0)
     stats = search(logged_in, type_run=True)['stats']
+    assert 'skipped' not in stats
     # The two runs together gain 150 m over 12 km.
     assert stats['per_dist']['elevation'] == "12.5 m/km"
     assert stats['minimum'] == {'dist': "2.00 km", 'elevation': "50 m", 'time': "0:10:00"}

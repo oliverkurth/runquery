@@ -153,6 +153,7 @@
     </div>
 
     <div id="pane_stats" class="results-pane p-3" hidden>
+      <p id="stats_note" class="text-body-secondary small" hidden></p>
       {% for group, heading in [('total', 'Totals'), ('per_activity', 'Average per activity'),
                                 ('minimum', 'Minimum per activity'), ('maximum', 'Maximum per activity')] %}
       <h2 class="h6">{{ heading }}</h2>
@@ -242,7 +243,18 @@ function render_list(data) {
     document.getElementById('no_results').textContent = 'No activities match.';
 }
 
+// activities without distance are left out of the stats
+function stats_note(skipped) {
+    if (!skipped)
+        return '';
+    return skipped == 1 ? '1 activity without distance is not counted.'
+                        : skipped + ' activities without distance are not counted.';
+}
+
 function display_stats(stats) {
+    let note = document.getElementById('stats_note');
+    note.textContent = stats_note(stats.skipped);
+    note.hidden = !note.textContent;
     for (let s of ['total', 'per_activity', 'minimum', 'maximum']) {
         for (let m of ['dist', 'elevation', 'time']) {
             let id = 'stats_' + s + '_' + m;

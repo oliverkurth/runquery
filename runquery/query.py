@@ -963,10 +963,17 @@ def api_set_search():
 
             matched.append(a)
 
+        # activities without a distance (strength workouts, indoor runs
+        # without a sensor) would lower the minimum and averages and add
+        # time without distance to pace and speed: leave them out
+        with_distance = [a for a in matched if distance_of(a).magnitude > 0]
         stats_localized = {}
-        if len(matched) > 0:
-            stats = calc_stats(athlete, matched)
+        if len(with_distance) > 0:
+            stats = calc_stats(athlete, with_distance)
             stats_localized = stats_localize(athlete, stats)
+        # the page says how many were left out
+        if len(with_distance) < len(matched):
+            stats_localized['skipped'] = len(matched) - len(with_distance)
 
         results = []
         for m in matched:
