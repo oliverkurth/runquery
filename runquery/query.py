@@ -672,6 +672,23 @@ def show_activity():
     except ObjectNotFound:
         return render_template("404.html", object="activity"), 404
 
+def activity_values(a):
+    """ the values of one activity that the stats compare: distance, time
+        and gain, and the rates that need a distance or time """
+    dist, time, gain = distance_of(a), elapsed_of(a), gain_of(a)
+    values = {'dist': dist, 'time': time, 'elevation': gain}
+    if dist.magnitude > 0:
+        values['gain_per_dist'] = gain / dist
+        if time.magnitude > 0:
+            values['speed'] = dist / time
+            values['pace'] = time / dist
+    return values
+
+def _rank(metric, value):
+    """ orders values from least to most: for pace, a lower value is
+        faster, so the maximum is the fastest pace, as for speed """
+    return -value.magnitude if metric == "pace" else value.magnitude
+
 def calc_stats(athlete, activities):
     stats = {}
     subs = ["total", "per_activity", "per_time", "per_dist"]
@@ -699,20 +716,35 @@ def calc_stats(athlete, activities):
             stats[sub][m] = units_used[m](0.0)
 
     stats_total = stats['total']
+    # the lowest and highest value of each metric, with the activity it
+    # comes from
     minimum = {}
     maximum = {}
+    # sums and counts of the rates: not every activity has them
+    rate_sums = {}
+    rate_counts = {}
     for a in activities:
-        values = {'dist': distance_of(a), 'time': elapsed_of(a), 'elevation': gain_of(a)}
-        for m, value in values.items():
-            stats_total[m] += value
-            minimum[m] = min(minimum.get(m, value), value)
-            maximum[m] = max(maximum.get(m, value), value)
-    stats['minimum'] = minimum
-    stats['maximum'] = maximum
+        for m, value in activity_values(a).items():
+            if m in metrics:
+                stats_total[m] += value
+            else:
+                rate_sums[m] = rate_sums[m] + value if m in rate_sums else value
+                rate_counts[m] = rate_counts.get(m, 0) + 1
+            rank = _rank(m, value)
+            if m not in minimum or rank < _rank(m, minimum[m][0]):
+                minimum[m] = (value, a)
+            if m not in maximum or rank > _rank(m, maximum[m][0]):
+                maximum[m] = (value, a)
+    stats['minimum'] = {m: value for m, (value, a) in minimum.items()}
+    stats['maximum'] = {m: value for m, (value, a) in maximum.items()}
+    stats['minimum_of'] = {m: a for m, (value, a) in minimum.items()}
+    stats['maximum_of'] = {m: a for m, (value, a) in maximum.items()}
 
     stats_count = stats['per_activity']
     for m in metrics:
         stats_count[m] = stats_total[m] / count
+    for m in rate_sums:
+        stats_count[m] = rate_sums[m] / rate_counts[m]
 
     # Speed needs elapsed time. Pace and gain per distance need a nonzero
     # distance, which some searches (e.g. strength workouts) don't have.
@@ -773,6 +805,19 @@ def stats_localize(athlete, stats):
             'elevation': short(ath_units['elevation'](values['elevation']), 0),
             'time': _seconds_to_timestr(values['time']),
         }
+        if group == "total":
+            continue
+        # "-" when no activity has the distance or time the rate needs
+        sdict[group]['speed'] = short(ath_units['speed'](values['speed']), 2) if 'speed' in values else "-"
+        sdict[group]['pace'] = (_pace_str(ath_units['pace'](values['pace']).magnitude, ath_units['pace_unit'])
+                                if 'pace' in values else "-")
+        sdict[group]['gain_per_dist'] = (short(ath_units['gain_per_dist'](values['gain_per_dist']), 1)
+                                         if 'gain_per_dist' in values else "-")
+
+    # the activity each lowest and highest value comes from, for links
+    for group in ("minimum_of", "maximum_of"):
+        sdict[group] = {m: {'link': url_for("query.show_activity", id=a.id), 'name': a.name}
+                        for m, a in stats[group].items()}
 
     sdict_per_time = {}
     if stats['per_time'] is None:

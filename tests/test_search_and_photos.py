@@ -123,8 +123,9 @@ def test_stats_leave_out_zero_distance(logged_in, strava):
     stats = result['stats']
     assert stats['skipped'] == 1
     assert stats['total'] == {'dist': "10.00 km", 'elevation': "50 m", 'time': "0:50:00"}
-    assert stats['per_activity'] == stats['total']
-    assert stats['minimum'] == stats['total']
+    run = {'dist': "10.00 km", 'elevation': "50 m", 'time': "0:50:00",
+           'pace': "5:00 /km", 'speed': "12.00 km/h", 'gain_per_dist': "5.0 m/km"}
+    assert stats['per_activity'] == stats['minimum'] == stats['maximum'] == run
     assert stats['per_dist']['pace'] == "5:00 /km"
     assert stats['per_time']['speed'] == "12.00 km/h"
 
@@ -137,8 +138,28 @@ def test_stats_for_matching_activities(logged_in, strava):
     assert 'skipped' not in stats
     # The two runs together gain 150 m over 12 km.
     assert stats['per_dist']['elevation'] == "12.5 m/km"
-    assert stats['minimum'] == {'dist': "2.00 km", 'elevation': "50 m", 'time': "0:10:00"}
-    assert stats['maximum'] == {'dist': "10.00 km", 'elevation': "100 m", 'time': "0:55:00"}
+    # 10 km in 55 minutes gaining 50 m, and 2 km in 10 minutes gaining 100 m.
+    # Each metric is compared on its own: the fastest is the shorter run.
+    assert stats['minimum'] == {'dist': "2.00 km", 'elevation': "50 m", 'time': "0:10:00",
+                                'pace': "5:30 /km", 'speed': "10.91 km/h", 'gain_per_dist': "5.0 m/km"}
+    assert stats['maximum'] == {'dist': "10.00 km", 'elevation': "100 m", 'time': "0:55:00",
+                                'pace': "5:00 /km", 'speed': "12.00 km/h", 'gain_per_dist': "50.0 m/km"}
+    # the average of the two runs' own rates, not total over total
+    assert stats['per_activity']['pace'] == "5:15 /km"
+    assert stats['per_activity']['speed'] == "11.45 km/h"
+    assert stats['per_activity']['gain_per_dist'] == "27.5 m/km"
+
+
+def test_stats_link_the_lowest_and_highest(logged_in, strava):
+    strava.add_activity(id=1, name="Long", distance=10000.0, total_elevation_gain=50.0, elapsed_time=3300)
+    strava.add_activity(id=2, name="Short", distance=2000.0, total_elevation_gain=100.0, elapsed_time=600)
+    stats = search(logged_in)['stats']
+    long_run = {'link': "/activity?id=1", 'name': "Long"}
+    short_run = {'link': "/activity?id=2", 'name': "Short"}
+    assert stats['minimum_of'] == {'dist': short_run, 'elevation': long_run, 'time': short_run,
+                                   'pace': long_run, 'speed': long_run, 'gain_per_dist': long_run}
+    assert stats['maximum_of'] == {'dist': long_run, 'elevation': short_run, 'time': long_run,
+                                   'pace': short_run, 'speed': short_run, 'gain_per_dist': short_run}
 
 
 def test_search_within_bounds_skips_activities_without_gps(logged_in, mixed):

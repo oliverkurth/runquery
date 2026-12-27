@@ -97,7 +97,11 @@ def test_stats_in_miles(ctx):
     s = stats("feet", [activity()])
     assert s['per_dist']['pace'] == "8:51 /mi"
     assert s['per_dist']['elevation'] == "26.4 ft/mi"
-    assert s['minimum'] == s['maximum'] == s['total']
+    assert s['minimum'] == s['maximum'] == s['per_activity']
+    assert s['minimum']['dist'] == s['total']['dist']
+    assert s['minimum']['pace'] == "8:51 /mi"
+    assert s['minimum']['speed'] == "6.78 mph"
+    assert s['minimum']['gain_per_dist'] == "26.4 ft/mi"
 
 
 def test_stats_zero_distance(ctx):
@@ -105,6 +109,17 @@ def test_stats_zero_distance(ctx):
     assert s['per_dist']['pace'] == "-"
     assert s['per_dist']['elevation'] == "-"
     assert s['per_time']['speed'] == "0.00 km/h"
+
+
+def test_stats_rates_need_distance_and_time(ctx):
+    s = stats("meters", [activity(id=1, distance=0.0), activity(id=2, elapsed_time=0)])
+    # the first has no distance for any rate, the second no time for speed
+    # and pace
+    assert s['maximum']['gain_per_dist'] == "5.0 m/km"
+    assert s['maximum_of']['gain_per_dist']['link'] == "/activity?id=2"
+    assert 'pace' not in s['maximum_of']
+    for group in ("per_activity", "minimum", "maximum"):
+        assert s[group]['pace'] == s[group]['speed'] == "-"
 
 
 def test_stats_zero_distance_and_time(ctx):

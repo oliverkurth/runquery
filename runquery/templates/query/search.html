@@ -154,13 +154,24 @@
 
     <div id="pane_stats" class="results-pane p-3" hidden>
       <p id="stats_note" class="text-body-secondary small" hidden></p>
-      {% for group, heading in [('total', 'Totals'), ('per_activity', 'Average per activity'),
-                                ('minimum', 'Minimum per activity'), ('maximum', 'Maximum per activity')] %}
+      {% for group, heading, pace in [('total', 'Totals', None),
+                                      ('per_activity', 'Average per activity', 'Pace'),
+                                      ('minimum', 'Minimum per activity', 'Pace (slowest)'),
+                                      ('maximum', 'Maximum per activity', 'Pace (fastest)')] %}
+      {%  set tiles = [('dist', 'Distance'), ('elevation', 'Elevation gain'), ('time', 'Time')] %}
+      {%  if pace %}
+      {%   set tiles = tiles + [('pace', pace), ('speed', 'Speed'), ('gain_per_dist', 'Elevation gain per ' ~ unit_dist)] %}
+      {%  endif %}
       <h2 class="h6">{{ heading }}</h2>
       <div class="stat-tiles mb-4">
-        <div class="stat-tile"><div class="label">Distance</div><div class="value" id="stats_{{ group }}_dist">–</div></div>
-        <div class="stat-tile"><div class="label">Elevation gain</div><div class="value" id="stats_{{ group }}_elevation">–</div></div>
-        <div class="stat-tile"><div class="label">Time</div><div class="value" id="stats_{{ group }}_time">–</div></div>
+        {% for metric, label in tiles %}
+        {%  if group in ('minimum', 'maximum') %}
+        {#   links to the activity the value comes from #}
+        <div class="stat-tile"><div class="label">{{ label }}</div><a class="value d-block link-body-emphasis" id="stats_{{ group }}_{{ metric }}">–</a></div>
+        {%  else %}
+        <div class="stat-tile"><div class="label">{{ label }}</div><div class="value" id="stats_{{ group }}_{{ metric }}">–</div></div>
+        {%  endif %}
+        {% endfor %}
       </div>
       {% endfor %}
       <h2 class="h6">Overall averages</h2>
@@ -256,9 +267,23 @@ function display_stats(stats) {
     note.textContent = stats_note(stats.skipped);
     note.hidden = !note.textContent;
     for (let s of ['total', 'per_activity', 'minimum', 'maximum']) {
-        for (let m of ['dist', 'elevation', 'time']) {
-            let id = 'stats_' + s + '_' + m;
-            document.getElementById(id).textContent = stats[s] ? stats[s][m] : '–';
+        let metrics = ['dist', 'elevation', 'time'];
+        if (s != 'total')
+            metrics = metrics.concat(['pace', 'speed', 'gain_per_dist']);
+        for (let m of metrics) {
+            let field = document.getElementById('stats_' + s + '_' + m);
+            field.textContent = stats[s] ? stats[s][m] : '–';
+            if (s == 'minimum' || s == 'maximum') {
+                // link to the activity the value comes from
+                let of = stats[s + '_of'] ? stats[s + '_of'][m] : null;
+                if (of) {
+                    field.href = of.link;
+                    field.title = of.name;
+                } else {
+                    field.removeAttribute('href');
+                    field.removeAttribute('title');
+                }
+            }
         }
     }
     document.getElementById('stats_speed').textContent = stats.per_time ? stats.per_time.speed : '–';
