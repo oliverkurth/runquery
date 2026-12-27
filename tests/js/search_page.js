@@ -81,6 +81,74 @@ tests['no results: no error'] = () => {
     assert.strictEqual(map.fitted.length, 0);
 };
 
+tests['the next search clears the stats when nothing matches'] = () => {
+    const {context} = make_page();
+    const fields = stats_fields(context);
+    context.display_stats({
+        minimum: {dist: '2.00 km', elevation: '50 m', time: '0:10:00'},
+        maximum: {dist: '10.00 km', elevation: '100 m', time: '0:55:00'},
+        per_dist: {pace: '5:25 /km', elevation: '12.5 m/km'},
+    });
+    assert.strictEqual(fields.stats_minimum_dist.textContent, '2.00 km');
+    assert.strictEqual(fields.stats_maximum_time.textContent, '0:55:00');
+    assert.strictEqual(fields.stats_gain_per_dist.textContent, '12.5 m/km');
+    context.display_stats({});
+    for (const [id, field] of Object.entries(fields)) {
+        if (id != 'stats_note')
+            assert.strictEqual(field.textContent, '–');
+    }
+};
+
+tests['the stats tell how many activities without distance were left out'] = () => {
+    const {context} = make_page();
+    const fields = stats_fields(context);
+    context.display_stats({skipped: 2, total: {dist: '10.00 km', elevation: '50 m', time: '0:50:00'}});
+    assert.strictEqual(fields.stats_note.textContent, '2 activities without distance are not counted.');
+    assert.strictEqual(fields.stats_note.hidden, false);
+    assert.strictEqual(fields.stats_total_dist.textContent, '10.00 km');
+    context.display_stats({skipped: 1});
+    assert.strictEqual(fields.stats_note.textContent, '1 activity without distance is not counted.');
+    assert.strictEqual(fields.stats_total_dist.textContent, '–');
+    context.display_stats({});
+    assert.strictEqual(fields.stats_note.textContent, '');
+    assert.strictEqual(fields.stats_note.hidden, true);
+};
+
+// fake elements for display_stats(), by id
+function stats_fields(context) {
+    const fields = {};
+    context.document.getElementById = id => fields[id] ??= {
+        removeAttribute(name) { delete this[name]; },
+    };
+    return fields;
+}
+
+tests['the lowest and highest values link to their activity'] = () => {
+    const {context} = make_page();
+    const fields = stats_fields(context);
+    context.display_stats({
+        minimum: {dist: '2.00 km', pace: '5:30 /km'},
+        maximum: {dist: '10.00 km', pace: '5:00 /km'},
+        per_activity: {pace: '5:15 /km'},
+        minimum_of: {dist: {link: '/activity?id=2', name: 'Short'}, pace: {link: '/activity?id=1', name: 'Long'}},
+        maximum_of: {dist: {link: '/activity?id=1', name: 'Long'}, pace: {link: '/activity?id=2', name: 'Short'}},
+    });
+    assert.strictEqual(fields.stats_minimum_pace.textContent, '5:30 /km');
+    assert.strictEqual(fields.stats_minimum_pace.href, '/activity?id=1');
+    assert.strictEqual(fields.stats_minimum_pace.title, 'Long');
+    assert.strictEqual(fields.stats_maximum_dist.href, '/activity?id=1');
+    assert.strictEqual(fields.stats_maximum_pace.href, '/activity?id=2');
+    assert.strictEqual(fields.stats_per_activity_pace.textContent, '5:15 /km');
+    assert.strictEqual(fields.stats_per_activity_pace.href, undefined);
+    // a value without an activity, and the next search without matches,
+    // link nowhere
+    assert.strictEqual(fields.stats_minimum_speed.href, undefined);
+    context.display_stats({});
+    assert.strictEqual(fields.stats_minimum_pace.textContent, '–');
+    assert.strictEqual(fields.stats_minimum_pace.href, undefined);
+    assert.strictEqual(fields.stats_maximum_dist.title, undefined);
+};
+
 tests['the photo status tells when Strava refused'] = () => {
     const {context} = make_page();
     assert.strictEqual(context.photos_status(200, 3), '· 3 photos');

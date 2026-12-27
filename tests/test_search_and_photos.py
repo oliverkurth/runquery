@@ -109,7 +109,57 @@ def test_min_distance(logged_in, mixed):
 def test_search_only_zero_distance(logged_in, mixed):
     result = search(logged_in, title_words="gym")
     assert names(result) == ["Gym"]
-    assert result['stats']['per_dist']['pace'] == "-"
+    assert result['stats'] == {'skipped': 1}
+
+
+def test_stats_leave_out_zero_distance(logged_in, strava):
+    strava.add_activity(id=1, distance=10000.0, total_elevation_gain=50.0,
+                        moving_time=3000, elapsed_time=3000)
+    strava.add_activity(id=2, distance=0.0, total_elevation_gain=0.0,
+                        moving_time=1800, elapsed_time=1800, start_latlng=None)
+    result = search(logged_in, type_run=True)
+    # both are listed, but the stats are those of the 10 km run alone
+    assert len(result['results']) == 2
+    stats = result['stats']
+    assert stats['skipped'] == 1
+    assert stats['total'] == {'dist': "10.00 km", 'elevation': "50 m", 'time': "0:50:00"}
+    run = {'dist': "10.00 km", 'elevation': "50 m", 'time': "0:50:00",
+           'pace': "5:00 /km", 'speed': "12.00 km/h", 'gain_per_dist': "5.0 m/km"}
+    assert stats['per_activity'] == stats['minimum'] == stats['maximum'] == run
+    assert stats['per_dist']['pace'] == "5:00 /km"
+    assert stats['per_time']['speed'] == "12.00 km/h"
+
+
+def test_stats_for_matching_activities(logged_in, strava):
+    strava.add_activity(id=1, distance=10000.0, total_elevation_gain=50.0, elapsed_time=3300)
+    strava.add_activity(id=2, distance=2000.0, total_elevation_gain=100.0, elapsed_time=600)
+    strava.add_activity(id=3, type="Ride", distance=30000.0, total_elevation_gain=500.0)
+    stats = search(logged_in, type_run=True)['stats']
+    assert 'skipped' not in stats
+    # The two runs together gain 150 m over 12 km.
+    assert stats['per_dist']['elevation'] == "12.5 m/km"
+    # 10 km in 55 minutes gaining 50 m, and 2 km in 10 minutes gaining 100 m.
+    # Each metric is compared on its own: the fastest is the shorter run.
+    assert stats['minimum'] == {'dist': "2.00 km", 'elevation': "50 m", 'time': "0:10:00",
+                                'pace': "5:30 /km", 'speed': "10.91 km/h", 'gain_per_dist': "5.0 m/km"}
+    assert stats['maximum'] == {'dist': "10.00 km", 'elevation': "100 m", 'time': "0:55:00",
+                                'pace': "5:00 /km", 'speed': "12.00 km/h", 'gain_per_dist': "50.0 m/km"}
+    # the average of the two runs' own rates, not total over total
+    assert stats['per_activity']['pace'] == "5:15 /km"
+    assert stats['per_activity']['speed'] == "11.45 km/h"
+    assert stats['per_activity']['gain_per_dist'] == "27.5 m/km"
+
+
+def test_stats_link_the_lowest_and_highest(logged_in, strava):
+    strava.add_activity(id=1, name="Long", distance=10000.0, total_elevation_gain=50.0, elapsed_time=3300)
+    strava.add_activity(id=2, name="Short", distance=2000.0, total_elevation_gain=100.0, elapsed_time=600)
+    stats = search(logged_in)['stats']
+    long_run = {'link': "/activity?id=1", 'name': "Long"}
+    short_run = {'link': "/activity?id=2", 'name': "Short"}
+    assert stats['minimum_of'] == {'dist': short_run, 'elevation': long_run, 'time': short_run,
+                                   'pace': long_run, 'speed': long_run, 'gain_per_dist': long_run}
+    assert stats['maximum_of'] == {'dist': long_run, 'elevation': short_run, 'time': long_run,
+                                   'pace': short_run, 'speed': short_run, 'gain_per_dist': short_run}
 
 
 def test_search_within_bounds_skips_activities_without_gps(logged_in, mixed):
@@ -315,6 +365,33 @@ def test_get_photos_skips_activities_without_photos(logged_in, strava, athlete_d
     assert json.loads(r.data) == []
     assert strava.requests == 0
 
+
+
+@pytest.mark.parametrize("pref, kind, labels, absent", [
+    ("meters", "Run", ["Pace (moving)", "Speed (moving)", "Speed (elapsed)", "Elevation gain per km"], []),
+    ("feet", "Run", ["Speed (elapsed)", "Elevation gain per mi"], []),
+    # rides show speed already: not twice
+    ("meters", "Ride", ["Speed (moving)", "Elevation gain per km"], ["Pace (moving)"]),
+])
+def test_activity_page_shows_speed_and_gain_per_distance(logged_in, strava, pref, kind, labels, absent):
+    strava.athlete['measurement_preference'] = pref
+    strava.add_activity(id=55, type=kind)
+    page = logged_in.get("/activity?id=55").get_data(as_text=True)
+    for label in labels:
+        assert f'<div class="label">{label}</div>' in page
+    for label in absent:
+        assert f'<div class="label">{label}</div>' not in page
+    if kind == "Ride":
+        assert page.count('<div class="label">Speed (moving)</div>') == 1
+
+
+def test_activity_page_without_distance_has_no_rates(logged_in, strava):
+    strava.add_activity(id=56, type="WeightTraining", name="Strength", distance=0.0,
+                        average_speed=0.0, start_latlng=None)
+    page = logged_in.get("/activity?id=56").get_data(as_text=True)
+    assert '<div class="label">Elapsed time</div>' in page
+    for label in ("Pace (moving)", "Speed (moving)", "Elevation gain per km"):
+        assert f'<div class="label">{label}</div>' not in page
 
 
 def test_activity_page_shows_photos_the_summary_misses(logged_in, strava, athlete_dir):

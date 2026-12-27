@@ -526,44 +526,41 @@ def short(quantity, digits):
     return f"{quantity:.{digits}f~P}".replace("mi/h", "mph")
 
 def activity_dict(athlete, a):
-    unit_mph = unit_helper.UnitConverter("mile/hour")
-
     distance_m = distance_of(a)
     elapsed_time = elapsed_of(a)
     if athlete.measurement_preference == "feet":
         distance = short(unit_helper.miles(distance_m), 2)
         gain = short(unit_helper.feet(gain_of(a)), 0)
-        if is_ride(a):
-            try:
-                speed = short(unit_helper.mph(speed_of(a)), 2)
-                elapsed_speed = short(unit_helper.mph(distance_m/elapsed_time), 2)
-            except ZeroDivisionError:
-                speed = "NaN"
-                elapsed_speed = "NaN"
-        else:
-            try:
-                speed = _pace_str(60/unit_mph(speed_of(a)).magnitude, "mi")
-                elapsed_speed = _pace_str(60/unit_mph(distance_m/elapsed_time).magnitude, "mi")
-            except ZeroDivisionError:
-                speed = "NaN"
-                elapsed_speed = "NaN"
+        speed_unit, pace_unit = unit_helper.mph, "mi"
+        gain_per_dist_unit = unit_helper.UnitConverter("ft/mi")
     else:
         distance = short(unit_helper.kilometers(distance_m), 2)
         gain = short(unit_helper.meters(gain_of(a)), 0)
-        if is_ride(a):
-            try:
-                speed = short(unit_helper.kph(speed_of(a)), 2)
-                elapsed_speed = short(unit_helper.kph(distance_m/elapsed_time), 2)
-            except ZeroDivisionError:
-                speed = "NaN"
-                elapsed_speed = "NaN"
-        else:
-            try:
-                speed = _pace_str(60/unit_helper.kph(speed_of(a)).magnitude, "km")
-                elapsed_speed = _pace_str(60/unit_helper.kph(distance_m/elapsed_time).magnitude, "km")
-            except ZeroDivisionError:
-                speed = "NaN"
-                elapsed_speed = "NaN"
+        speed_unit, pace_unit = unit_helper.kph, "km"
+        gain_per_dist_unit = unit_helper.UnitConverter("m/km")
+
+    # Strava gives the moving speed; the elapsed one needs an elapsed time.
+    # Each is shown on its own, "-" when it can't be computed: a pace
+    # needs a speed above 0.
+    moving = speed_of(a)
+    elapsed = distance_m / elapsed_time if elapsed_time.magnitude > 0 else None
+
+    def as_speed(v):
+        return short(speed_unit(v), 2) if v is not None else "-"
+
+    def as_pace(v):
+        if v is None or v.magnitude <= 0:
+            return "-"
+        return _pace_str(60 / speed_unit(v).magnitude, pace_unit)
+
+    speed_moving = as_speed(moving)
+    speed_elapsed = as_speed(elapsed)
+    if is_ride(a):
+        speed, elapsed_speed = speed_moving, speed_elapsed
+    else:
+        speed, elapsed_speed = as_pace(moving), as_pace(elapsed)
+    gain_per_dist = (short(gain_per_dist_unit(gain_of(a) / distance_m), 1)
+                     if distance_m.magnitude > 0 else "-")
 
     date = a.start_date_local.strftime(athlete.date_preference or "%a, %d %b %Y")
     weekday = calendar.day_name[a.start_date_local.weekday()]
@@ -595,6 +592,11 @@ def activity_dict(athlete, a):
             'moving_time' : _duration_str(a.moving_time),
             'speed' : speed,
             'elapsed_speed' : elapsed_speed,
+            'speed_moving' : speed_moving,
+            'speed_elapsed' : speed_elapsed,
+            'gain_per_dist' : gain_per_dist,
+            # without a distance, pace, speed and gain per distance mean nothing
+            'has_distance' : distance_m.magnitude > 0,
             'start_latlng' : [a.start_latlng.lat, a.start_latlng.lon] if a.start_latlng else None,
             'polyline' : a.map.polyline or a.map.summary_polyline
         }
@@ -665,12 +667,30 @@ def show_activity():
         activity = load_detailed_activity(client, athlete, id)
 
         return render_template(
-                               "query/activity.html", a=activity_dict(athlete, activity))
+                               "query/activity.html", a=activity_dict(athlete, activity),
+                               unit_dist="mi" if athlete.measurement_preference == "feet" else "km")
 
     except (NoToken, AccessUnauthorized):
         return strava_login(page=url_for("query.show_activity", id=id))
     except ObjectNotFound:
         return render_template("404.html", object="activity"), 404
+
+def activity_values(a):
+    """ the values of one activity that the stats compare: distance, time
+        and gain, and the rates that need a distance or time """
+    dist, time, gain = distance_of(a), elapsed_of(a), gain_of(a)
+    values = {'dist': dist, 'time': time, 'elevation': gain}
+    if dist.magnitude > 0:
+        values['gain_per_dist'] = gain / dist
+        if time.magnitude > 0:
+            values['speed'] = dist / time
+            values['pace'] = time / dist
+    return values
+
+def _rank(metric, value):
+    """ orders values from least to most: for pace, a lower value is
+        faster, so the maximum is the fastest pace, as for speed """
+    return -value.magnitude if metric == "pace" else value.magnitude
 
 def calc_stats(athlete, activities):
     stats = {}
@@ -699,17 +719,38 @@ def calc_stats(athlete, activities):
             stats[sub][m] = units_used[m](0.0)
 
     stats_total = stats['total']
+    # the lowest and highest value of each metric, with the activity it
+    # comes from
+    minimum = {}
+    maximum = {}
+    # sums and counts of the rates: not every activity has them
+    rate_sums = {}
+    rate_counts = {}
     for a in activities:
-        stats_total['dist'] += distance_of(a)
-        stats_total['time'] += elapsed_of(a)
-        stats_total['elevation'] += gain_of(a)
+        for m, value in activity_values(a).items():
+            if m in metrics:
+                stats_total[m] += value
+            else:
+                rate_sums[m] = rate_sums[m] + value if m in rate_sums else value
+                rate_counts[m] = rate_counts.get(m, 0) + 1
+            rank = _rank(m, value)
+            if m not in minimum or rank < _rank(m, minimum[m][0]):
+                minimum[m] = (value, a)
+            if m not in maximum or rank > _rank(m, maximum[m][0]):
+                maximum[m] = (value, a)
+    stats['minimum'] = {m: value for m, (value, a) in minimum.items()}
+    stats['maximum'] = {m: value for m, (value, a) in maximum.items()}
+    stats['minimum_of'] = {m: a for m, (value, a) in minimum.items()}
+    stats['maximum_of'] = {m: a for m, (value, a) in maximum.items()}
 
     stats_count = stats['per_activity']
     for m in metrics:
         stats_count[m] = stats_total[m] / count
+    for m in rate_sums:
+        stats_count[m] = rate_sums[m] / rate_counts[m]
 
-    # speed and pace are undefined when the matched activities have no
-    # time or no distance at all, e.g. only strength workouts
+    # Speed needs elapsed time. Pace and gain per distance need a nonzero
+    # distance, which some searches (e.g. strength workouts) don't have.
     if stats_total['time'].magnitude > 0:
         stats_time = stats['per_time']
         for m in metrics:
@@ -744,6 +785,7 @@ def stats_localize(athlete, stats):
             'elevation': unit_helper.meters,
             'speed': unit_helper.kph,
             'pace': unit_helper.UnitConverter("min/km"),
+            'gain_per_dist': unit_helper.UnitConverter("m/km"),
             'pace_unit': "km"
         }
     else:
@@ -753,22 +795,32 @@ def stats_localize(athlete, stats):
             'elevation' : unit_helper.feet,
             'speed': unit_helper.UnitConverter("mile/hour"), # unit_helper.mph,
             'pace': unit_helper.UnitConverter("min/mile"),
+            'gain_per_dist': unit_helper.UnitConverter("ft/mi"),
             'pace_unit': "mi"
         }
 
     sdict = {}
 
-    sdict_total = {}
-    sdict_total['dist'] = short(ath_units['dist'](stats['total']['dist']), 2)
-    sdict_total['elevation'] = short(ath_units['elevation'](stats['total']['elevation']), 0)
-    sdict_total['time'] = _seconds_to_timestr(stats['total']['time'])
-    sdict['total'] = sdict_total
+    for group in ("total", "per_activity", "minimum", "maximum"):
+        values = stats[group]
+        sdict[group] = {
+            'dist': short(ath_units['dist'](values['dist']), 2),
+            'elevation': short(ath_units['elevation'](values['elevation']), 0),
+            'time': _seconds_to_timestr(values['time']),
+        }
+        if group == "total":
+            continue
+        # "-" when no activity has the distance or time the rate needs
+        sdict[group]['speed'] = short(ath_units['speed'](values['speed']), 2) if 'speed' in values else "-"
+        sdict[group]['pace'] = (_pace_str(ath_units['pace'](values['pace']).magnitude, ath_units['pace_unit'])
+                                if 'pace' in values else "-")
+        sdict[group]['gain_per_dist'] = (short(ath_units['gain_per_dist'](values['gain_per_dist']), 1)
+                                         if 'gain_per_dist' in values else "-")
 
-    sdict_per_activity = {}
-    sdict_per_activity['dist'] = short(ath_units['dist'](stats['per_activity']['dist']), 2)
-    sdict_per_activity['elevation'] = short(ath_units['elevation'](stats['per_activity']['elevation']), 0)
-    sdict_per_activity['time'] = _seconds_to_timestr(stats['per_activity']['time'])
-    sdict['per_activity'] = sdict_per_activity
+    # the activity each lowest and highest value comes from, for links
+    for group in ("minimum_of", "maximum_of"):
+        sdict[group] = {m: {'link': url_for("query.show_activity", id=a.id), 'name': a.name}
+                        for m, a in stats[group].items()}
 
     sdict_per_time = {}
     if stats['per_time'] is None:
@@ -780,8 +832,10 @@ def stats_localize(athlete, stats):
     sdict_per_dist = {}
     if stats['per_dist'] is None:
         sdict_per_dist['pace'] = "-"
+        sdict_per_dist['elevation'] = "-"
     else:
         sdict_per_dist['pace'] = _pace_str(ath_units['pace'](stats['per_dist']['time']).magnitude, ath_units['pace_unit'])
+        sdict_per_dist['elevation'] = short(ath_units['gain_per_dist'](stats['per_dist']['elevation']), 1)
     sdict['per_dist'] = sdict_per_dist
 
     return sdict
@@ -957,10 +1011,17 @@ def api_set_search():
 
             matched.append(a)
 
+        # activities without a distance (strength workouts, indoor runs
+        # without a sensor) would lower the minimum and averages and add
+        # time without distance to pace and speed: leave them out
+        with_distance = [a for a in matched if distance_of(a).magnitude > 0]
         stats_localized = {}
-        if len(matched) > 0:
-            stats = calc_stats(athlete, matched)
+        if len(with_distance) > 0:
+            stats = calc_stats(athlete, with_distance)
             stats_localized = stats_localize(athlete, stats)
+        # the page says how many were left out
+        if len(with_distance) < len(matched):
+            stats_localized['skipped'] = len(matched) - len(with_distance)
 
         results = []
         for m in matched:

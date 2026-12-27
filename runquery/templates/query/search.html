@@ -153,19 +153,32 @@
     </div>
 
     <div id="pane_stats" class="results-pane p-3" hidden>
-      <h2 class="h6">Totals</h2>
+      <p id="stats_note" class="text-body-secondary small" hidden></p>
+      {% for group, heading, pace in [('total', 'Totals', None),
+                                      ('per_activity', 'Average per activity', 'Pace'),
+                                      ('minimum', 'Minimum per activity', 'Pace (slowest)'),
+                                      ('maximum', 'Maximum per activity', 'Pace (fastest)')] %}
+      {%  set tiles = [('dist', 'Distance'), ('elevation', 'Elevation gain'), ('time', 'Time')] %}
+      {%  if pace %}
+      {%   set tiles = tiles + [('pace', pace), ('speed', 'Speed'), ('gain_per_dist', 'Elevation gain per ' ~ unit_dist)] %}
+      {%  endif %}
+      <h2 class="h6">{{ heading }}</h2>
       <div class="stat-tiles mb-4">
-        <div class="stat-tile"><div class="label">Distance</div><div class="value" id="stats_total_dist">–</div></div>
-        <div class="stat-tile"><div class="label">Elevation gain</div><div class="value" id="stats_total_elevation">–</div></div>
-        <div class="stat-tile"><div class="label">Time</div><div class="value" id="stats_total_time">–</div></div>
+        {% for metric, label in tiles %}
+        {%  if group in ('minimum', 'maximum') %}
+        {#   links to the activity the value comes from #}
+        <div class="stat-tile"><div class="label">{{ label }}</div><a class="value d-block link-body-emphasis" id="stats_{{ group }}_{{ metric }}">–</a></div>
+        {%  else %}
+        <div class="stat-tile"><div class="label">{{ label }}</div><div class="value" id="stats_{{ group }}_{{ metric }}">–</div></div>
+        {%  endif %}
+        {% endfor %}
       </div>
-      <h2 class="h6">Per activity</h2>
+      {% endfor %}
+      <h2 class="h6">Overall averages</h2>
       <div class="stat-tiles">
-        <div class="stat-tile"><div class="label">Distance</div><div class="value" id="stats_per_activity_dist">–</div></div>
-        <div class="stat-tile"><div class="label">Elevation gain</div><div class="value" id="stats_per_activity_elevation">–</div></div>
-        <div class="stat-tile"><div class="label">Time</div><div class="value" id="stats_per_activity_time">–</div></div>
         <div class="stat-tile"><div class="label">Pace</div><div class="value" id="stats_pace">–</div></div>
         <div class="stat-tile"><div class="label">Speed</div><div class="value" id="stats_speed">–</div></div>
+        <div class="stat-tile"><div class="label">Elevation gain per {{ unit_dist }}</div><div class="value" id="stats_gain_per_dist">–</div></div>
       </div>
     </div>
   </div>
@@ -241,15 +254,41 @@ function render_list(data) {
     document.getElementById('no_results').textContent = 'No activities match.';
 }
 
+// activities without distance are left out of the stats
+function stats_note(skipped) {
+    if (!skipped)
+        return '';
+    return skipped == 1 ? '1 activity without distance is not counted.'
+                        : skipped + ' activities without distance are not counted.';
+}
+
 function display_stats(stats) {
-    for (s of ['total', 'per_activity']) {
-        for (m of ['dist', 'elevation', 'time']) {
-            id = 'stats_' + s + '_' + m;
-            document.getElementById(id).textContent = stats[s] ? stats[s][m] : '–';
+    let note = document.getElementById('stats_note');
+    note.textContent = stats_note(stats.skipped);
+    note.hidden = !note.textContent;
+    for (let s of ['total', 'per_activity', 'minimum', 'maximum']) {
+        let metrics = ['dist', 'elevation', 'time'];
+        if (s != 'total')
+            metrics = metrics.concat(['pace', 'speed', 'gain_per_dist']);
+        for (let m of metrics) {
+            let field = document.getElementById('stats_' + s + '_' + m);
+            field.textContent = stats[s] ? stats[s][m] : '–';
+            if (s == 'minimum' || s == 'maximum') {
+                // link to the activity the value comes from
+                let of = stats[s + '_of'] ? stats[s + '_of'][m] : null;
+                if (of) {
+                    field.href = of.link;
+                    field.title = of.name;
+                } else {
+                    field.removeAttribute('href');
+                    field.removeAttribute('title');
+                }
+            }
         }
     }
     document.getElementById('stats_speed').textContent = stats.per_time ? stats.per_time.speed : '–';
     document.getElementById('stats_pace').textContent = stats.per_dist ? stats.per_dist.pace : '–';
+    document.getElementById('stats_gain_per_dist').textContent = stats.per_dist ? stats.per_dist.elevation : '–';
 }
 
 // the bounds of the start points, or null if no activity has one
