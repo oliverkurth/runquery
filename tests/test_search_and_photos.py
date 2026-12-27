@@ -112,6 +112,17 @@ def test_search_only_zero_distance(logged_in, mixed):
     assert result['stats']['per_dist']['pace'] == "-"
 
 
+def test_stats_for_matching_activities(logged_in, strava):
+    strava.add_activity(id=1, distance=10000.0, total_elevation_gain=50.0, elapsed_time=3300)
+    strava.add_activity(id=2, distance=2000.0, total_elevation_gain=100.0, elapsed_time=600)
+    strava.add_activity(id=3, type="Ride", distance=30000.0, total_elevation_gain=500.0)
+    stats = search(logged_in, type_run=True)['stats']
+    # The two runs together gain 150 m over 12 km.
+    assert stats['per_dist']['elevation'] == "12.5 m/km"
+    assert stats['minimum'] == {'dist': "2.00 km", 'elevation': "50 m", 'time': "0:10:00"}
+    assert stats['maximum'] == {'dist': "10.00 km", 'elevation': "100 m", 'time': "0:55:00"}
+
+
 def test_search_within_bounds_skips_activities_without_gps(logged_in, mixed):
     bounds = {'_southWest': {'lat': 46.0, 'lng': 7.0}, '_northEast': {'lat': 48.0, 'lng': 9.0}}
     result = search(logged_in, within_bounds=True, mapbounds=bounds)

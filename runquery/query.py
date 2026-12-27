@@ -699,17 +699,23 @@ def calc_stats(athlete, activities):
             stats[sub][m] = units_used[m](0.0)
 
     stats_total = stats['total']
+    minimum = {}
+    maximum = {}
     for a in activities:
-        stats_total['dist'] += distance_of(a)
-        stats_total['time'] += elapsed_of(a)
-        stats_total['elevation'] += gain_of(a)
+        values = {'dist': distance_of(a), 'time': elapsed_of(a), 'elevation': gain_of(a)}
+        for m, value in values.items():
+            stats_total[m] += value
+            minimum[m] = min(minimum.get(m, value), value)
+            maximum[m] = max(maximum.get(m, value), value)
+    stats['minimum'] = minimum
+    stats['maximum'] = maximum
 
     stats_count = stats['per_activity']
     for m in metrics:
         stats_count[m] = stats_total[m] / count
 
-    # speed and pace are undefined when the matched activities have no
-    # time or no distance at all, e.g. only strength workouts
+    # Speed needs elapsed time. Pace and gain per distance need a nonzero
+    # distance, which some searches (e.g. strength workouts) don't have.
     if stats_total['time'].magnitude > 0:
         stats_time = stats['per_time']
         for m in metrics:
@@ -744,6 +750,7 @@ def stats_localize(athlete, stats):
             'elevation': unit_helper.meters,
             'speed': unit_helper.kph,
             'pace': unit_helper.UnitConverter("min/km"),
+            'gain_per_dist': unit_helper.UnitConverter("m/km"),
             'pace_unit': "km"
         }
     else:
@@ -753,22 +760,19 @@ def stats_localize(athlete, stats):
             'elevation' : unit_helper.feet,
             'speed': unit_helper.UnitConverter("mile/hour"), # unit_helper.mph,
             'pace': unit_helper.UnitConverter("min/mile"),
+            'gain_per_dist': unit_helper.UnitConverter("ft/mi"),
             'pace_unit': "mi"
         }
 
     sdict = {}
 
-    sdict_total = {}
-    sdict_total['dist'] = short(ath_units['dist'](stats['total']['dist']), 2)
-    sdict_total['elevation'] = short(ath_units['elevation'](stats['total']['elevation']), 0)
-    sdict_total['time'] = _seconds_to_timestr(stats['total']['time'])
-    sdict['total'] = sdict_total
-
-    sdict_per_activity = {}
-    sdict_per_activity['dist'] = short(ath_units['dist'](stats['per_activity']['dist']), 2)
-    sdict_per_activity['elevation'] = short(ath_units['elevation'](stats['per_activity']['elevation']), 0)
-    sdict_per_activity['time'] = _seconds_to_timestr(stats['per_activity']['time'])
-    sdict['per_activity'] = sdict_per_activity
+    for group in ("total", "per_activity", "minimum", "maximum"):
+        values = stats[group]
+        sdict[group] = {
+            'dist': short(ath_units['dist'](values['dist']), 2),
+            'elevation': short(ath_units['elevation'](values['elevation']), 0),
+            'time': _seconds_to_timestr(values['time']),
+        }
 
     sdict_per_time = {}
     if stats['per_time'] is None:
@@ -780,8 +784,10 @@ def stats_localize(athlete, stats):
     sdict_per_dist = {}
     if stats['per_dist'] is None:
         sdict_per_dist['pace'] = "-"
+        sdict_per_dist['elevation'] = "-"
     else:
         sdict_per_dist['pace'] = _pace_str(ath_units['pace'](stats['per_dist']['time']).magnitude, ath_units['pace_unit'])
+        sdict_per_dist['elevation'] = short(ath_units['gain_per_dist'](stats['per_dist']['elevation']), 1)
     sdict['per_dist'] = sdict_per_dist
 
     return sdict
