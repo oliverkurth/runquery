@@ -526,44 +526,41 @@ def short(quantity, digits):
     return f"{quantity:.{digits}f~P}".replace("mi/h", "mph")
 
 def activity_dict(athlete, a):
-    unit_mph = unit_helper.UnitConverter("mile/hour")
-
     distance_m = distance_of(a)
     elapsed_time = elapsed_of(a)
     if athlete.measurement_preference == "feet":
         distance = short(unit_helper.miles(distance_m), 2)
         gain = short(unit_helper.feet(gain_of(a)), 0)
-        if is_ride(a):
-            try:
-                speed = short(unit_helper.mph(speed_of(a)), 2)
-                elapsed_speed = short(unit_helper.mph(distance_m/elapsed_time), 2)
-            except ZeroDivisionError:
-                speed = "NaN"
-                elapsed_speed = "NaN"
-        else:
-            try:
-                speed = _pace_str(60/unit_mph(speed_of(a)).magnitude, "mi")
-                elapsed_speed = _pace_str(60/unit_mph(distance_m/elapsed_time).magnitude, "mi")
-            except ZeroDivisionError:
-                speed = "NaN"
-                elapsed_speed = "NaN"
+        speed_unit, pace_unit = unit_helper.mph, "mi"
+        gain_per_dist_unit = unit_helper.UnitConverter("ft/mi")
     else:
         distance = short(unit_helper.kilometers(distance_m), 2)
         gain = short(unit_helper.meters(gain_of(a)), 0)
-        if is_ride(a):
-            try:
-                speed = short(unit_helper.kph(speed_of(a)), 2)
-                elapsed_speed = short(unit_helper.kph(distance_m/elapsed_time), 2)
-            except ZeroDivisionError:
-                speed = "NaN"
-                elapsed_speed = "NaN"
-        else:
-            try:
-                speed = _pace_str(60/unit_helper.kph(speed_of(a)).magnitude, "km")
-                elapsed_speed = _pace_str(60/unit_helper.kph(distance_m/elapsed_time).magnitude, "km")
-            except ZeroDivisionError:
-                speed = "NaN"
-                elapsed_speed = "NaN"
+        speed_unit, pace_unit = unit_helper.kph, "km"
+        gain_per_dist_unit = unit_helper.UnitConverter("m/km")
+
+    # Strava gives the moving speed; the elapsed one needs an elapsed time.
+    # Each is shown on its own, "-" when it can't be computed: a pace
+    # needs a speed above 0.
+    moving = speed_of(a)
+    elapsed = distance_m / elapsed_time if elapsed_time.magnitude > 0 else None
+
+    def as_speed(v):
+        return short(speed_unit(v), 2) if v is not None else "-"
+
+    def as_pace(v):
+        if v is None or v.magnitude <= 0:
+            return "-"
+        return _pace_str(60 / speed_unit(v).magnitude, pace_unit)
+
+    speed_moving = as_speed(moving)
+    speed_elapsed = as_speed(elapsed)
+    if is_ride(a):
+        speed, elapsed_speed = speed_moving, speed_elapsed
+    else:
+        speed, elapsed_speed = as_pace(moving), as_pace(elapsed)
+    gain_per_dist = (short(gain_per_dist_unit(gain_of(a) / distance_m), 1)
+                     if distance_m.magnitude > 0 else "-")
 
     date = a.start_date_local.strftime(athlete.date_preference or "%a, %d %b %Y")
     weekday = calendar.day_name[a.start_date_local.weekday()]
@@ -595,6 +592,11 @@ def activity_dict(athlete, a):
             'moving_time' : _duration_str(a.moving_time),
             'speed' : speed,
             'elapsed_speed' : elapsed_speed,
+            'speed_moving' : speed_moving,
+            'speed_elapsed' : speed_elapsed,
+            'gain_per_dist' : gain_per_dist,
+            # without a distance, pace, speed and gain per distance mean nothing
+            'has_distance' : distance_m.magnitude > 0,
             'start_latlng' : [a.start_latlng.lat, a.start_latlng.lon] if a.start_latlng else None,
             'polyline' : a.map.polyline or a.map.summary_polyline
         }
@@ -665,7 +667,8 @@ def show_activity():
         activity = load_detailed_activity(client, athlete, id)
 
         return render_template(
-                               "query/activity.html", a=activity_dict(athlete, activity))
+                               "query/activity.html", a=activity_dict(athlete, activity),
+                               unit_dist="mi" if athlete.measurement_preference == "feet" else "km")
 
     except (NoToken, AccessUnauthorized):
         return strava_login(page=url_for("query.show_activity", id=id))

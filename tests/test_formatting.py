@@ -52,17 +52,50 @@ def test_run_shows_pace_in_miles(ctx):
     assert d['elapsed_speed'] == "8:51 /mi"
 
 
+def test_activity_speed_and_gain_per_distance(ctx):
+    # 10 km in 50 min moving, 55 min elapsed, gaining 50 m
+    d = query.activity_dict(Athlete("meters"), activity())
+    assert d['speed_moving'] == "12.00 km/h"
+    assert d['speed_elapsed'] == "10.91 km/h"
+    assert d['gain_per_dist'] == "5.0 m/km"
+    d = query.activity_dict(Athlete("feet"), activity())
+    assert d['speed_moving'] == "7.46 mph"
+    assert d['speed_elapsed'] == "6.78 mph"
+    assert d['gain_per_dist'] == "26.4 ft/mi"
+
+
+def test_activity_rates_without_distance_or_time(ctx):
+    d = query.activity_dict(Athlete(), activity(type="WeightTraining", distance=0.0, average_speed=0.0))
+    assert d['gain_per_dist'] == "-"
+    d = query.activity_dict(Athlete(), activity(elapsed_time=0))
+    assert d['speed_elapsed'] == "-"
+
+
 @pytest.mark.parametrize("ride_type", sorted(query.RIDE_TYPES))
 def test_ride_types_show_speed(ctx, ride_type):
     d = query.activity_dict(Athlete("meters"), activity(type=ride_type))
     assert d['speed'] == "12.00 km/h"
 
 
-@pytest.mark.parametrize("pref", ["meters", "feet"])
-@pytest.mark.parametrize("activity_type", ["Ride", "Run"])
-def test_zero_elapsed_time(ctx, pref, activity_type):
+@pytest.mark.parametrize("pref, activity_type, moving", [
+    ("meters", "Ride", "12.00 km/h"),
+    ("feet", "Ride", "7.46 mph"),
+    ("meters", "Run", "5:00 /km"),
+    ("feet", "Run", "8:03 /mi"),
+])
+def test_zero_elapsed_time(ctx, pref, activity_type, moving):
     d = query.activity_dict(Athlete(pref), activity(type=activity_type, elapsed_time=0))
-    assert d['elapsed_speed'] == "NaN"
+    assert d['elapsed_speed'] == "-"
+    # the moving pace or speed doesn't need the elapsed time
+    assert d['speed'] == moving
+
+
+def test_no_distance(ctx):
+    d = query.activity_dict(Athlete(), activity(type="WeightTraining", distance=0.0, average_speed=0.0))
+    assert d['has_distance'] is False
+    assert d['speed'] == d['elapsed_speed'] == d['gain_per_dist'] == "-"
+    assert d['speed_moving'] == "0.00 km/h"
+    assert query.activity_dict(Athlete(), activity())['has_distance'] is True
 
 
 def test_activity_dict_links(ctx):

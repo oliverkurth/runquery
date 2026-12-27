@@ -26,8 +26,16 @@
   <div class="stat-tile"><div class="label">Elevation gain</div><div class="value">{{ a['gain'] }}</div></div>
   <div class="stat-tile"><div class="label">Moving time</div><div class="value">{{ a['moving_time'] }}</div></div>
   <div class="stat-tile"><div class="label">Elapsed time</div><div class="value">{{ a['elapsed_time'] }}</div></div>
+  {# strength training and the like have no distance: no rates #}
+  {% if a['has_distance'] %}
   <div class="stat-tile"><div class="label">{{ rate }} (moving)</div><div class="value">{{ a['speed'] }}</div></div>
   <div class="stat-tile"><div class="label">{{ rate }} (elapsed)</div><div class="value">{{ a['elapsed_speed'] }}</div></div>
+  {%  if not a['is_ride'] %}
+  <div class="stat-tile"><div class="label">Speed (moving)</div><div class="value">{{ a['speed_moving'] }}</div></div>
+  <div class="stat-tile"><div class="label">Speed (elapsed)</div><div class="value">{{ a['speed_elapsed'] }}</div></div>
+  {%  endif %}
+  <div class="stat-tile"><div class="label">Elevation gain per {{ unit_dist }}</div><div class="value">{{ a['gain_per_dist'] }}</div></div>
+  {% endif %}
 </div>
 
 <ul class="nav nav-tabs mb-2" role="tablist">

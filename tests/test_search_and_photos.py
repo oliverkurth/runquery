@@ -367,6 +367,33 @@ def test_get_photos_skips_activities_without_photos(logged_in, strava, athlete_d
 
 
 
+@pytest.mark.parametrize("pref, kind, labels, absent", [
+    ("meters", "Run", ["Pace (moving)", "Speed (moving)", "Speed (elapsed)", "Elevation gain per km"], []),
+    ("feet", "Run", ["Speed (elapsed)", "Elevation gain per mi"], []),
+    # rides show speed already: not twice
+    ("meters", "Ride", ["Speed (moving)", "Elevation gain per km"], ["Pace (moving)"]),
+])
+def test_activity_page_shows_speed_and_gain_per_distance(logged_in, strava, pref, kind, labels, absent):
+    strava.athlete['measurement_preference'] = pref
+    strava.add_activity(id=55, type=kind)
+    page = logged_in.get("/activity?id=55").get_data(as_text=True)
+    for label in labels:
+        assert f'<div class="label">{label}</div>' in page
+    for label in absent:
+        assert f'<div class="label">{label}</div>' not in page
+    if kind == "Ride":
+        assert page.count('<div class="label">Speed (moving)</div>') == 1
+
+
+def test_activity_page_without_distance_has_no_rates(logged_in, strava):
+    strava.add_activity(id=56, type="WeightTraining", name="Strength", distance=0.0,
+                        average_speed=0.0, start_latlng=None)
+    page = logged_in.get("/activity?id=56").get_data(as_text=True)
+    assert '<div class="label">Elapsed time</div>' in page
+    for label in ("Pace (moving)", "Speed (moving)", "Elevation gain per km"):
+        assert f'<div class="label">{label}</div>' not in page
+
+
 def test_activity_page_shows_photos_the_summary_misses(logged_in, strava, athlete_dir):
     """ strava's summaries of some older activities say 0 photos when
         there are some: the activity page fetches the detailed activity,
