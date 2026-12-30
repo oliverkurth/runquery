@@ -1,0 +1,17 @@
+{
+  "name": "runquery",
+  "short_name": "runquery",
+  "description": "Search your Strava activities",
+  "id": "../",
+  "start_url": "../",
+  "scope": "../",
+  "display": "standalone",
+  "background_color": "#212529",
+  "theme_color": "#212529",
+  "icons": [
+    {"src": "img/icon.svg", "sizes": "any", "type": "image/svg+xml"},
+    {"src": "img/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "img/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

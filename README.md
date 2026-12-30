@@ -51,6 +51,18 @@ tar -C <old instance directory> -c . | docker compose run --rm -T --entrypoint t
 docker compose up -d
 ```
 
+## Install it as an app
+
+Phones and desktop browsers can install runquery as an app that opens in its
+own window: in Chrome "Add to Home screen" or "Install", in Safari "Add to
+Home Screen". This needs HTTPS with a certificate the device trusts. There is
+no service worker, so the app needs a connection to the server.
+
+The manifest is `runquery/static/manifest.webmanifest`, the icons are in
+`runquery/static/img/`. `icon.svg` is the source of the PNG files; the
+maskable icon and the Apple touch icon are the same drawing without the
+rounded corners.
+
 ## How it works
 
 Sessions, including the Strava tokens, are stored on the server in
