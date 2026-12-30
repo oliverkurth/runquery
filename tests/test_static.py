@@ -8,6 +8,8 @@ from urllib.parse import urljoin
 
 import pytest
 
+from conftest import log_in
+
 
 ROOT = pathlib.Path(__file__).parent.parent / "runquery"
 TEMPLATES = sorted((ROOT / "templates").rglob("*.html"))
@@ -82,3 +84,12 @@ def test_installable_as_app(app):
     assert pngs == {("192x192", "any"), ("512x512", "any"), ("512x512", "maskable")}
 
     assert png_size(fetch(client, links['apple-touch-icon'])[2]) == (180, 180)
+
+
+def test_pages_link_the_source(app):
+    link = 'href="https://github.com/oliverkurth/runquery"'
+    client = app.test_client()
+    assert client.get("/").data.decode().count(link) == 1
+    log_in(client)
+    for page in ("/search", "/sync"):
+        assert client.get(page).data.decode().count(link) == 1
