@@ -155,6 +155,25 @@ body.photo-viewer-open { overflow: hidden; }
   .grid-item2, .grid-item3 { width: 100%; }
 }
 
+/* "Go to my location" button on the map */
+.locate-control { position: relative; }
+.leaflet-bar .locate-button { display: flex; align-items: center; justify-content: center; }
+.locate-button.locating { animation: locating 1s ease-in-out infinite alternate; }
+@keyframes locating { to { color: var(--bs-primary); opacity: .5; } }
+.locate-message {
+  position: absolute;
+  top: 0;
+  left: calc(100% + .5rem);
+  width: max-content;
+  max-width: min(16rem, 60vw);
+  padding: .35rem .6rem;
+  border-radius: .25rem;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .4);
+}
+.locate-message:empty { display: none; }
+
 /* Leaflet popups and controls in dark mode */
 [data-bs-theme="dark"] .leaflet-popup-content-wrapper,
 [data-bs-theme="dark"] .leaflet-popup-tip {

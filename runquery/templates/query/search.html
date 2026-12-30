@@ -192,6 +192,7 @@
 <script src="{{ url_for('static', filename='vendor/imagesloaded/imagesloaded.pkgd.min.js') }}"></script>
 <script src="{{ url_for('static', filename='photos.js') }}"></script>
 <script src="{{ url_for('static', filename='sync.js') }}"></script>
+<script src="{{ url_for('static', filename='locate.js') }}"></script>
 <script>
 
 function show_tab(name) {
@@ -588,6 +589,7 @@ function on_moveend(e){
     osm.addTo(map);
     layer_control = L.control.layers(baseMaps).addTo(map);
     L.control.scale().addTo(map);
+    add_locate_control(map);
 
     // the view saved by on_moveend, if there is one
     var saved_view = get_cookie("view");
