@@ -21,6 +21,8 @@ import re
 import secrets
 import hmac
 
+from markupsafe import escape
+
 from . import jobs, ratelimit, sync
 
 
@@ -59,6 +61,19 @@ def local_page(page, default="/search"):
         return default
     return page
 
+# what we ask for on login. People can uncheck any of these on Strava's
+# page. activity:read_all adds the activities only they can see, and
+# activity:read is listed too, so it can be granted without the other.
+SCOPES = ["profile:read_all", "activity:read", "activity:read_all"]
+
+def can_read_activities(scope):
+    """ whether the scopes that strava says were granted include reading
+        activities. If it doesn't say, assume they do. """
+    if scope is None:
+        return True
+    # separated by commas in the redirect, by spaces in the token response
+    return not {"activity:read", "activity:read_all"}.isdisjoint(re.split(r"[,\s]+", scope))
+
 @bp.route("/authorized")
 def authorized():
     # the state must match the one we put into the authorization url,
@@ -74,6 +89,11 @@ def authorized():
         return 'Login cancelled. <a href="/">Try again</a>', 400
 
     page = local_page(request.args.get('page'))
+    if not can_read_activities(request.args.get('scope')):
+        retry = escape(url_for("query.show_login", page=page, ask=1))
+        return ("runquery needs permission to view your activities. Private "
+                f'activities are optional. <a href="{retry}">Try again</a>'), 403
+
     client = Client()
     try:
         token_struct = client.exchange_code_for_token(
@@ -93,19 +113,22 @@ def authorized():
     current_app.session_interface.regenerate(session)
     return redirect(page, code=302)
 
-def strava_authorize_url(page=None):
+def strava_authorize_url(page=None, ask=False):
+    """ where to log in. With ask, strava shows the permissions even if the
+        user has already answered that, so they can change them. """
     client = Client()
     url = url_for("query.authorized", _external=True, page=page)
     state = secrets.token_urlsafe(32)
     session['oauth_state'] = state
     return client.authorization_url(
-        scope=["profile:read_all","activity:read_all"],
+        approval_prompt="force" if ask else "auto",
+        scope=SCOPES,
         client_id=CLIENT_ID,
         redirect_uri=url,
         state=state)
 
-def strava_login(page=None):
-    authorize_url = strava_authorize_url(page)
+def strava_login(page=None, ask=False):
+    authorize_url = strava_authorize_url(page, ask=ask)
     return redirect(authorize_url, code=302)
 
 def refresh_token(client):
@@ -615,7 +638,7 @@ def logout():
 @bp.route("/login")
 def show_login():
     page = local_page(request.args.get('page'))
-    return strava_login(page=page)
+    return strava_login(page=page, ask=request.args.get('ask') == "1")
 
 @bp.route("/sync")
 def show_sync():

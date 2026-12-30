@@ -1,4 +1,6 @@
+import html
 import json
+import re
 import time
 import urllib.parse
 
@@ -118,6 +120,44 @@ def test_declined_login_shows_message(client, strava, params):
     assert r.status_code == 400
     assert b"Try again" in r.data
     assert strava.calls_of("exchange_code_for_token") == []
+
+
+# --- permissions, which people can uncheck on strava's page -------------------
+
+def test_login_asks_for_public_and_private_activities_separately(client):
+    params = query_params(client.get("/login").headers['Location'])
+    assert set(params['scope'].split(",")) == {"profile:read_all", "activity:read", "activity:read_all"}
+    assert params['approval_prompt'] == "auto"
+
+
+@pytest.mark.parametrize("scope", [
+    "read,activity:read,activity:read_all,profile:read_all",
+    "read,activity:read,profile:read_all",
+    "read,activity:read",
+    "read,activity:read_all",
+    "read activity:read",
+])
+def test_login_works_without_private_activities(client, scope):
+    state = login_state(client)
+    r = client.get("/authorized", query_string={'code': "good-code", 'state': state, 'scope': scope})
+    assert r.status_code == 302
+    assert client.get("/sync").status_code == 200
+
+
+@pytest.mark.parametrize("scope", ["", "read", "read,profile:read_all", "read,activity:write"])
+def test_login_without_any_activities_is_explained(client, strava, scope):
+    state = login_state(client)
+    r = client.get("/authorized", query_string={'code': "good-code", 'state': state,
+                                                'scope': scope, 'page': "/activity?id=5"})
+    assert r.status_code == 403
+    assert b"permission to view your activities" in r.data
+    assert strava.calls_of("exchange_code_for_token") == []
+
+    # trying again shows strava's permissions page, and keeps the page
+    link = html.unescape(re.search(r'href="([^"]+)"', r.get_data(as_text=True)).group(1))
+    params = query_params(client.get(link).headers['Location'])
+    assert params['approval_prompt'] == "force"
+    assert query_params(params['redirect_uri'])['page'] == "/activity?id=5"
 
 
 def test_failed_token_exchange_shows_message(client):
