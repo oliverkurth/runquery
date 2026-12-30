@@ -7,7 +7,7 @@ import urllib.parse
 import pytest
 
 from conftest import (ACCESS_TOKEN, REFRESH_TOKEN, log_in, login_state,
-                      query_params, save_cached_activity, make_activity)
+                      query_params, save_cached_activity, make_activity, make_photo)
 from runquery import query
 
 
@@ -158,6 +158,53 @@ def test_login_without_any_activities_is_explained(client, strava, scope):
     params = query_params(client.get(link).headers['Location'])
     assert params['approval_prompt'] == "force"
     assert query_params(params['redirect_uri'])['page'] == "/activity?id=5"
+
+
+def log_in_with_scope(client, scope):
+    state = login_state(client)
+    r = client.get("/authorized", query_string={'code': "good-code", 'state': state, 'scope': scope})
+    assert r.status_code == 302
+
+
+def found_ids(client):
+    r = client.post("/api/set_search", json={})
+    assert r.status_code == 200
+    return {a['id'] for a in r.get_json(force=True)['results']}
+
+
+PUBLIC, PRIVATE, ONLY_ME = 1, 2, 3
+
+@pytest.fixture
+def cached(strava, athlete_dir):
+    """ a public activity and private ones, fetched earlier """
+    for id, values in [(PUBLIC, {'private': False, 'visibility': "everyone"}),
+                       (PRIVATE, {'private': True}),      # older ones have no visibility
+                       (ONLY_ME, {'private': True, 'visibility': "only_me"})]:
+        d = strava.add_activity(id=id, total_photo_count=1, **values)
+        strava.photos[id] = [make_photo(unique_id=f"photo-{id}")]
+        save_cached_activity(athlete_dir, d)
+
+
+NO_PRIVATE = "read,activity:read,profile:read_all"
+WITH_PRIVATE = "read,activity:read,activity:read_all,profile:read_all"
+
+def test_private_activities_fetched_before_are_hidden(client, strava, cached):
+    log_in_with_scope(client, NO_PRIVATE)
+    assert found_ids(client) == {PUBLIC}
+    assert client.get(f"/activity?id={PUBLIC}").status_code == 200
+    for id in (PRIVATE, ONLY_ME):
+        assert client.get(f"/activity?id={id}").status_code == 404
+    r = client.get(f"/api/get_photos?id={PUBLIC},{PRIVATE},{ONLY_ME}")
+    assert [p['activity_id'] for p in r.get_json(force=True)] == [PUBLIC]
+    assert [c[1] for c in strava.calls_of("get_activity_photos")] == [str(PUBLIC)]
+
+
+def test_private_activities_are_back_when_allowed_again(client, cached):
+    log_in_with_scope(client, NO_PRIVATE)
+    assert found_ids(client) == {PUBLIC}
+    log_in_with_scope(client, WITH_PRIVATE)
+    assert found_ids(client) == {PUBLIC, PRIVATE, ONLY_ME}
+    assert client.get(f"/activity?id={ONLY_ME}").status_code == 200
 
 
 def test_failed_token_exchange_shows_message(client):

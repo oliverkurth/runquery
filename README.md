@@ -72,8 +72,10 @@ random session id.
 On Strava's login page, people can uncheck "private activities". The app
 then works without the activities that only they can see, and without the
 parts of routes inside their privacy zones. Private activities that were
-fetched before stay until "Load everything again" on the Sync page has
-finished. To change the permissions later, open `/login?ask=1`.
+fetched before are hidden, but stay on the server, and still count on the
+Sync page, until "Load everything again" there has finished. To change the
+permissions later, open `/login?ask=1`. That applies to the browser it is
+done in; others follow when they log in again.
 
 After logging in, a new user gets only their newest activities, 200 by
 default. The Search and Sync pages show how many are loaded, with

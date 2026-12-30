@@ -66,13 +66,19 @@ def local_page(page, default="/search"):
 # activity:read is listed too, so it can be granted without the other.
 SCOPES = ["profile:read_all", "activity:read", "activity:read_all"]
 
-def can_read_activities(scope):
-    """ whether the scopes that strava says were granted include reading
-        activities. If it doesn't say, assume they do. """
+def is_granted(scope, *wanted):
+    """ whether the scopes that strava says were granted include one of
+        those wanted. If it doesn't say, assume they do. """
     if scope is None:
         return True
     # separated by commas in the redirect, by spaces in the token response
-    return not {"activity:read", "activity:read_all"}.isdisjoint(re.split(r"[,\s]+", scope))
+    return not set(wanted).isdisjoint(re.split(r"[,\s]+", scope))
+
+def is_hidden(a):
+    """ whether an activity fetched earlier must not be shown: it is
+        private, and this login has no access to private activities """
+    return (session.get('hide_private', False)
+            and (bool(a.private) or a.visibility == "only_me"))
 
 @bp.route("/authorized")
 def authorized():
@@ -89,7 +95,8 @@ def authorized():
         return 'Login cancelled. <a href="/">Try again</a>', 400
 
     page = local_page(request.args.get('page'))
-    if not can_read_activities(request.args.get('scope')):
+    scope = request.args.get('scope')
+    if not is_granted(scope, "activity:read", "activity:read_all"):
         retry = escape(url_for("query.show_login", page=page, ask=1))
         return ("runquery needs permission to view your activities. Private "
                 f'activities are optional. <a href="{retry}">Try again</a>'), 403
@@ -106,6 +113,7 @@ def authorized():
         return 'Login failed. <a href="/">Try again</a>', 400
 
     session['token_struct'] = token_struct
+    session['hide_private'] = not is_granted(scope, "activity:read_all")
     # this may be a different athlete than before
     session.pop('athlete_id', None)
     # new session id on login, so an id planted before login is useless.
@@ -405,7 +413,9 @@ def load_activities(client, athlete, num=25, start=0):
     for id in ids:
         with open(os.path.join(activities_dir, f"{id}.json"), "r") as f:
             d = json.load(f)
-        activities.append(stravalib.model.SummaryActivity.model_validate(d))
+        activity = stravalib.model.SummaryActivity.model_validate(d)
+        if not is_hidden(activity):
+            activities.append(activity)
 
     return activities
 
@@ -688,6 +698,8 @@ def show_activity():
 
         # photos and streams are fetched by /api/get_photos when the page loads them
         activity = load_detailed_activity(client, athlete, id)
+        if is_hidden(activity):
+            return render_template("404.html", object="activity"), 404
 
         return render_template(
                                "query/activity.html", a=activity_dict(athlete, activity),
@@ -1145,6 +1157,8 @@ def api_get_photos():
             # of some older activities say 0 when there are photos; the
             # detailed activity (fetched for the activity page) is right.
             activity = load_saved_activity(athlete, id)
+            if is_hidden(activity):
+                continue
             detailed = load_cached_detailed_activity(athlete, id)
             if (detailed or activity).total_photo_count == 0:
                 continue
