@@ -69,6 +69,14 @@ Sessions, including the Strava tokens, are stored on the server in
 `sessions/` in the data directory. The browser only gets a cookie with a
 random session id.
 
+On Strava's login page, people can uncheck "private activities". The app
+then works without the activities that only they can see, and without the
+parts of routes inside their privacy zones. Private activities that were
+fetched before are hidden, but stay on the server, and still count on the
+Sync page, until "Load everything again" there has finished. To change the
+permissions later, open `/login?ask=1`. That applies to the browser it is
+done in; others follow when they log in again.
+
 After logging in, a new user gets only their newest activities, 200 by
 default. The Search and Sync pages show how many are loaded, with
 buttons to load the next 200 or all of them. Users can change that number

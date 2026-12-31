@@ -21,6 +21,8 @@ import re
 import secrets
 import hmac
 
+from markupsafe import escape
+
 from . import jobs, ratelimit, sync
 
 
@@ -59,6 +61,25 @@ def local_page(page, default="/search"):
         return default
     return page
 
+# what we ask for on login. People can uncheck any of these on Strava's
+# page. activity:read_all adds the activities only they can see, and
+# activity:read is listed too, so it can be granted without the other.
+SCOPES = ["profile:read_all", "activity:read", "activity:read_all"]
+
+def is_granted(scope, *wanted):
+    """ whether the scopes that strava says were granted include one of
+        those wanted. If it doesn't say, assume they do. """
+    if scope is None:
+        return True
+    # separated by commas in the redirect, by spaces in the token response
+    return not set(wanted).isdisjoint(re.split(r"[,\s]+", scope))
+
+def is_hidden(a):
+    """ whether an activity fetched earlier must not be shown: it is
+        private, and this login has no access to private activities """
+    return (session.get('hide_private', False)
+            and (bool(a.private) or a.visibility == "only_me"))
+
 @bp.route("/authorized")
 def authorized():
     # the state must match the one we put into the authorization url,
@@ -74,6 +95,12 @@ def authorized():
         return 'Login cancelled. <a href="/">Try again</a>', 400
 
     page = local_page(request.args.get('page'))
+    scope = request.args.get('scope')
+    if not is_granted(scope, "activity:read", "activity:read_all"):
+        retry = escape(url_for("query.show_login", page=page, ask=1))
+        return ("runquery needs permission to view your activities. Private "
+                f'activities are optional. <a href="{retry}">Try again</a>'), 403
+
     client = Client()
     try:
         token_struct = client.exchange_code_for_token(
@@ -86,6 +113,7 @@ def authorized():
         return 'Login failed. <a href="/">Try again</a>', 400
 
     session['token_struct'] = token_struct
+    session['hide_private'] = not is_granted(scope, "activity:read_all")
     # this may be a different athlete than before
     session.pop('athlete_id', None)
     # new session id on login, so an id planted before login is useless.
@@ -93,19 +121,22 @@ def authorized():
     current_app.session_interface.regenerate(session)
     return redirect(page, code=302)
 
-def strava_authorize_url(page=None):
+def strava_authorize_url(page=None, ask=False):
+    """ where to log in. With ask, strava shows the permissions even if the
+        user has already answered that, so they can change them. """
     client = Client()
     url = url_for("query.authorized", _external=True, page=page)
     state = secrets.token_urlsafe(32)
     session['oauth_state'] = state
     return client.authorization_url(
-        scope=["profile:read_all","activity:read_all"],
+        approval_prompt="force" if ask else "auto",
+        scope=SCOPES,
         client_id=CLIENT_ID,
         redirect_uri=url,
         state=state)
 
-def strava_login(page=None):
-    authorize_url = strava_authorize_url(page)
+def strava_login(page=None, ask=False):
+    authorize_url = strava_authorize_url(page, ask=ask)
     return redirect(authorize_url, code=302)
 
 def refresh_token(client):
@@ -382,7 +413,9 @@ def load_activities(client, athlete, num=25, start=0):
     for id in ids:
         with open(os.path.join(activities_dir, f"{id}.json"), "r") as f:
             d = json.load(f)
-        activities.append(stravalib.model.SummaryActivity.model_validate(d))
+        activity = stravalib.model.SummaryActivity.model_validate(d)
+        if not is_hidden(activity):
+            activities.append(activity)
 
     return activities
 
@@ -615,7 +648,7 @@ def logout():
 @bp.route("/login")
 def show_login():
     page = local_page(request.args.get('page'))
-    return strava_login(page=page)
+    return strava_login(page=page, ask=request.args.get('ask') == "1")
 
 @bp.route("/sync")
 def show_sync():
@@ -665,6 +698,8 @@ def show_activity():
 
         # photos and streams are fetched by /api/get_photos when the page loads them
         activity = load_detailed_activity(client, athlete, id)
+        if is_hidden(activity):
+            return render_template("404.html", object="activity"), 404
 
         return render_template(
                                "query/activity.html", a=activity_dict(athlete, activity),
@@ -1122,6 +1157,8 @@ def api_get_photos():
             # of some older activities say 0 when there are photos; the
             # detailed activity (fetched for the activity page) is right.
             activity = load_saved_activity(athlete, id)
+            if is_hidden(activity):
+                continue
             detailed = load_cached_detailed_activity(athlete, id)
             if (detailed or activity).total_photo_count == 0:
                 continue
